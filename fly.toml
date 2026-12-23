@@ -1,0 +1,31 @@
+app = 'dellivery-ndr-rescue'
+primary_region = 'bom'
+
+[env]
+  PORT = '8080'
+  EVAL_HOOKS = 'on'
+  POLL_TMS = 'on'
+  SIMULATE_CUSTOMERS = 'on'
+  CONTACTS_PER_MINUTE = '0.5'
+  PUBLIC_URL = 'https://dellivery-ndr-rescue.fly.dev'
+
+[mounts]
+  source = 'data'
+  destination = '/data'
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = 'off'
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    path = '/healthz'
+    interval = '30s'
+    timeout = '5s'
+    grace_period = '20s'
+
+[[vm]]
+  size = 'shared-cpu-1x'
+  memory = '512mb'
