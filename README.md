@@ -107,7 +107,7 @@ The last two rows ran on Gemini 3.1 Flash-Lite, the second model in the chain, b
 ## Tests
 
 ```bash
-npm test            # 158 tests against a fake TMS that fails, times out and loses answers
+npm test            # 169 tests against a fake TMS that fails, times out and loses answers
 npm run typecheck
 npm run eval        # 300 sample conversations, rules only, 15% injected TMS faults
 npm run eval -- eval/hard_conversations.jsonl
@@ -134,4 +134,5 @@ npm run eval -- --model=gemini-3.5-flash-lite   # same, with the AI reader (need
 | "Stop sending the rider without calling first" opted the customer out | New conversations | The rules look at what should stop. "Stop sending order updates" still opts out |
 | A message was lost if the server stopped before answering it, a yes could book a slot that was already over, and a change of mind was dropped while the TMS was down | Tests written to break it, and killing the server in the middle of a save | See "Never booking twice" and "Messages that arrive at a bad moment" in ARCHITECTURE.md |
 | With two servers on a new database, one crashed at the first start because SQLite was still switching its mode | Running two real servers side by side | It waits and tries again |
+| A customer who wrote "I have shifted to Koramangala, come Friday" was offered Friday at the old address. The model had read "address" correctly, but the code only looked at the day | Checking on the live site that place names are hidden | The agent keeps the day and asks for the new address first. If none comes, the desk gets the chat |
 | The model was asked about every message and used up the free quota | Message set 1 | The model is skipped when the rules explain every word |

@@ -90,7 +90,7 @@ const OPT_OUT_PHRASES = [
 
 const PATTERNS: Partial<Record<Intent, RegExp>> = {
   address:
-    /\b(?:address|pata|location|pincode|pin code)\b.*\b(?:wrong|change|changed|update|new|different|galat|badal\w*|naya|incorrect|incomplete|shifted|moved)\b|\b(?:wrong|change|update|new|different|galat|naya|incorrect)\b.*\b(?:address|pata|location|pincode)\b|\b(?:i have|i've|hum|main)\s+(?:shifted|moved|shift ho)|(?:पता|एड्रेस).*(?:गलत|बदल|नया)|(?:गलत|नया)\s*पता|(?:முகவரி|விலாசம்|அட்ரஸ்).*(?:தவறு|மாற்ற|மாறி|புதிய)/iu,
+    /\b(?:address|pata|location|pincode|pin code)\b.*\b(?:wrong|change|changed|update|new|different|galat|badal\w*|naya|incorrect|incomplete|shifted|moved)\b|\b(?:wrong|change|update|new|different|galat|naya|incorrect)\b.*\b(?:address|pata|location|pincode)\b|\b(?:i|we|hum|main|mai|family)(?:'ve| have| had| has| just| recently| log| ab| already)*\s+(?:shifted|moved)\b|\bshift\s+(?:ho|kar)\s*(?:gay|chuk|liy|li)\p{L}*|(?<!\b(?:ghar|office)\s)\b(?:mein|me|main)\s+(?:reht|raht)[aei]\b|(?<!घर\s)में\s+रहत[ािीे]|शिफ्ट\s+(?:हो|कर)|ஷிப்ட்|குடியேறி|வீடு\s*மாறி|(?:पता|एड्रेस).*(?:गलत|बदल|नया)|(?:गलत|नया)\s*पता|(?:முகவரி|விலாசம்|அட்ரஸ்).*(?:தவறு|மாற்ற|மாறி|புதிய)/iu,
   cancel: new RegExp(
     [
       "\\b(?:never|didn'?t|did not|not|haven'?t|have not|havent)\\s+(?:order|ordered|place|placed|buy|bought)\\w*",

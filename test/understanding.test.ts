@@ -58,3 +58,59 @@ describe('correcting an address before it is saved', () => {
       expect(JSON.parse(state).draft.address?.line1 ?? shipment().address.line1).toBe(line1)
     })
 })
+
+describe('a customer who has moved', () => {
+  const begin = async (provider?: RecordingProvider) => {
+    world = await makeWorld({ provider })
+    return (await world.begin()).id
+  }
+  const asksForAddress = /full address|poora address|पूरा पता|முழு முகவரி/
+
+  for (const text of [
+    'I have shifted to Koramangala, come friday evening',
+    'we moved last week, deliver tomorrow morning',
+    'main ab Bandra mein rehta hoon, parso subah aana',
+    'hum log shift ho gaye hain, kal shaam ko bhejo',
+    'मैं अब कोरमंगला में रहता हूँ, कल शाम को आना',
+    'நாங்கள் வேளச்சேரிக்கு ஷிப்ட் ஆகிட்டோம், நாளை மாலை வாங்க',
+  ])
+    it(`is asked for the new address: "${text}"`, async () => {
+      const id = await begin()
+      const [reply] = await world.say(id, text)
+      expect(reply).toMatch(asksForAddress)
+    })
+
+  it('gets both the new address and the day they named', async () => {
+    const id = await begin()
+    await world.say(id, 'I have shifted to Koramangala, come friday evening')
+    const [question] = await world.say(id, 'Flat 302, Shanti Residency, near Hanuman Mandir, 400050')
+    expect(question).toContain('Flat 302')
+    expect(question).toContain('Friday 25 Dec')
+    await world.say(id, 'yes')
+    expect(shipment().address.line1).toBe('Flat 302, Shanti Residency')
+    expect(shipment().next_attempt).toEqual({ date: '2026-12-25', slot: 'evening' })
+  })
+
+  it('is asked when only the model understood it', async () => {
+    const id = await begin(new RecordingProvider({ intents: ['address', 'reschedule'], day_offset: 2, slot: 'evening' }))
+    expect((await world.say(id, 'honestly my place is no longer the one you have, friday evening works'))[0]).toMatch(asksForAddress)
+  })
+
+  it('goes to a person instead of the old address when no new address comes', async () => {
+    const id = await begin()
+    await world.say(id, 'I have shifted, come friday evening', 'friday evening', 'friday evening please')
+    expect(world.service.conversation(id).status).toBe('needs_human')
+    expect(shipment().status).toBe('NDR')
+  })
+
+  it('can still choose the saved address', async () => {
+    const id = await begin()
+    await world.say(id, 'I have shifted, come friday evening')
+    expect((await world.say(id, 'use the same address'))[0]).toContain('Friday 25 Dec')
+  })
+
+  it('is not assumed when somebody is only at home', async () => {
+    const id = await begin()
+    expect((await world.say(id, 'main subah ghar mein rehta hoon, kal subah aana'))[0]).not.toMatch(asksForAddress)
+  })
+})

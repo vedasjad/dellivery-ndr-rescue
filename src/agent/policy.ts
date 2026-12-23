@@ -25,6 +25,7 @@ export interface AgentState {
   misses: number
   offTopic: number
   pincodeMisses: number
+  newAddressAsks?: number
 }
 
 export interface PolicyContext {
@@ -59,6 +60,7 @@ export const isAwaitingAddress = (awaiting: Awaiting) =>
 
 const MAX_MISSES = 3
 const MAX_OFF_TOPIC = 4
+const MAX_ADDRESS_ASKS = 2
 
 export async function decide(previous: AgentState, heard: Understanding, context: PolicyContext): Promise<Decision> {
   const state = structuredClone(previous)
@@ -114,7 +116,13 @@ export async function decide(previous: AgentState, heard: Understanding, context
     return result('resolved')
   }
 
-  if (is('address_correct') && !givesAddress) state.asked.addressAgain = true
+  if (is('address_correct') && !givesAddress) {
+    state.asked.addressAgain = true
+    delete state.newAddressAsks
+  } else if (is('address') && !givesAddress && givesDetails) {
+    if (!brand.allowedActions.includes('address')) return handOff('Customer wants to change the address')
+    state.newAddressAsks ??= 0
+  }
   if (asksForOffer) say.push({ key: 'no_offer' })
 
   if (agreed) return result('active', draftWrites(state.draft))
@@ -164,10 +172,8 @@ export async function decide(previous: AgentState, heard: Understanding, context
   }
 
   if (is('address')) {
-    state.draft.address ??= {}
-    state.awaiting = 'address'
-    say.push({ key: 'ask_address' })
-    return result('active')
+    state.newAddressAsks ??= 0
+    return advance()
   }
 
   if (asksForOffer) {
@@ -270,6 +276,7 @@ export async function decide(previous: AgentState, heard: Understanding, context
       address.line1 = `${parts.houseNumber}, ${area}`
     }
     if (parts.line1) address.line1 = parts.line1
+    if (parts.line1 || parts.houseNumber) delete state.newAddressAsks
     if (parts.landmark) address.landmark = parts.landmark
     if (parts.pincode) address.pincode = parts.pincode
   }
@@ -289,6 +296,14 @@ export async function decide(previous: AgentState, heard: Understanding, context
 
   async function advance(): Promise<Decision> {
     const { draft } = state
+    if (state.newAddressAsks !== undefined) {
+      state.newAddressAsks += 1
+      if (state.newAddressAsks > MAX_ADDRESS_ASKS) return handOff('Customer has a new address but did not send it')
+      state.asked.addressAgain = true
+      state.awaiting = 'address'
+      say.push({ key: 'ask_address' })
+      return result('active')
+    }
     const addressStillWrong =
       ndr.reason_code === 'ADDRESS_ISSUE' && !state.done.address && !draft.address && !draft.prepaid
     if (addressStillWrong && !state.asked.addressAgain) {
