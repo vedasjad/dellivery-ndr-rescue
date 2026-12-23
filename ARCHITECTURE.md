@@ -26,10 +26,20 @@ flowchart LR
 **The AI model reads. Code decides. Fixed sentences reply.**
 
 1. `agent/address.ts` finds the address, pincode, phone and name in the message on our own server and replaces them with tokens such as `[ADDRESS]`.
-2. `agent/understand.ts` turns the message into a small structured reading: intents, day, slot. If the rules can explain every word, no model is called. Otherwise the masked text goes to the model, which must answer in a strict JSON schema.
+2. A tapped button is not read at all. `agent/options.ts` offers the buttons that fit the current step, and each one carries its exact meaning (for example "Friday, evening").
+3. `agent/understand.ts` turns a typed message into a small structured reading: intents, day, slot. If the rules can explain every word, no model is called. Otherwise the masked text goes to the model, which must answer in a strict JSON schema.
    Where a wrong reading would be costly, the rules overrule the model: a price condition is never a yes, a new slot without a day keeps the chosen day, and an insult is not an opt-out unless it also asks us to stop messaging.
-3. `agent/policy.ts` takes the reading and the conversation state and decides what to ask, confirm or write. It is plain code with no network access apart from a pincode check, so it is easy to test.
-4. `agent/replies.ts` holds every sentence a customer can receive. The model cannot promise a discount because nothing it writes is ever sent.
+4. `agent/policy.ts` takes the reading and the conversation state and decides what to ask, confirm or write. It is plain code with no network access apart from a pincode check, so it is easy to test.
+5. `agent/replies.ts` holds every sentence a customer can receive. The model cannot promise a discount because nothing it writes is ever sent.
+
+## When a person is needed
+
+The desk is small, so the console answers three questions in this order: who is next, why did the agent stop, and what should I do.
+
+- **Queues, not a feed.** Handoffs are sorted by how long the customer has waited. *Take next case* gives the longest wait to one person, so two people never pick the same chat.
+- **A brief for every handoff** (`brief.ts`). The reason, one line of advice, what the customer wants, and what is already saved. It comes from the conversation state in code, not from an AI summary, so it cannot invent anything.
+- **English notes.** Agent messages are stored with their English version, and each customer message shows how the agent read it. Someone who does not read Tamil can still follow a Tamil chat. Customer messages are not translated word for word.
+- **A clear end.** After a fix, the chat goes back to the agent. If nothing can be fixed, the person finishes the case with a reason, which stays in the timeline.
 
 ## Never booking twice
 
@@ -87,6 +97,7 @@ The webhook is only a hint to poll now. Its content is not trusted, because it i
 | Address found by rules, not AI | No address leaves our server | Unusual address formats can be missed; the agent then asks again |
 | SQLite and one process | Simple, transactional, cheap | One machine. For many brands: Postgres, and a queue per TMS key |
 | Polling as the main source | No lost events | Up to 30 seconds of delay |
+| Reply buttons next to free text | Faster for people who do not like typing, and no reading mistakes | Real WhatsApp allows 3 buttons of 20 characters, so the day picker must become a list there |
 | Free AI tier | No cost in the pilot | Low quota, and Google may use the text to improve its products. Masking makes this acceptable for test data. For real customers use a paid tier |
 
 ## Known limits

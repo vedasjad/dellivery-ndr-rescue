@@ -7,7 +7,7 @@ When a cash-on-delivery parcel is not delivered, this agent messages the custome
 
 ## Try it in two minutes
 
-1. Open the live link, pick a problem and a language, and press start. You are now the customer. Answer in English, Hindi, Hinglish or Tamil.
+1. Open the live link, pick a problem and a language, and open the chat. You are now the customer. Tap the buttons, or type in English, Hindi, Hinglish or Tamil. On a wide screen, **Behind the scenes** shows what the agent does with each message.
 2. Open `/console` and sign in with a test login:
 
 | User | Password |
@@ -15,9 +15,10 @@ When a cash-on-delivery parcel is not delivered, this agent messages the custome
 | `ritu` | `rescue-demo` |
 | `ops` | `rescue-demo` |
 
-3. Find your chat, open the timeline, and press **Take over** to reply as a person.
+3. In your chat, press **Talk to a person**. In the console, press **Take next case**. You see why the agent stopped, what is already saved, and what to do next. Reply, book a slot or finish the case.
+4. Open **Results** to see the numbers against the pilot targets.
 
-Most chats in the console are labelled **Simulated customer**. They are played from the 300 sample conversations so that the console has something to show. Metrics can be filtered to leave them out.
+Most chats in the console are labelled **simulated**. They are played from the 300 sample conversations so that the console has something to show. Results can be filtered to leave them out.
 
 ## Run it on your machine
 
@@ -72,11 +73,12 @@ Each call answers after the agent has finished, including the save to the TMS.
 | M2 | TMS client: retries, rate limit, pages, idempotent writes | Done |
 | M3 | Agent: a flow per failure reason, 4 languages, confirm before saving, one reminder, polite close | Done |
 | M4 | Write-back and a timeline per shipment | Done |
-| M5 | Console: list with filters, chat view, take over, metrics | Done |
+| M5 | Console: queues by waiting time, filters, a brief for each handoff, take over, book and finish, results against targets, keyboard shortcuts | Done |
 | M6 | Safety: masking, no money promises (agent and desk), STOP | Done |
 | G1 | Evaluation on the 300 samples, cost per rescued shipment | Done |
 | G2 | Settings per brand | Done |
 | Bonus | Pincode serviceability check, replies in Hindi and Tamil script | Done |
+| Extra | Tap to answer: reply buttons, day and slot picker, address form, read aloud (if the phone has a voice for the language) | Done |
 | Bonus | Voice call | Not built |
 
 Not real: WhatsApp (a web chat stands in for it), the payment link (a message only, no payment is taken), and the simulated customers.
@@ -89,19 +91,19 @@ All runs use a fake TMS that fails or loses the answer on 15% of calls. A conver
 |---|---|---|
 | 300 sample conversations from the client pack | 300/300 | 300/300, first try 289 |
 | 62 harder conversations (changes of mind, mixed languages, tricks) | 62/62, first try 59 | 62/62, first try 61 |
-| 80 single messages, set 1 | 79/80, first try 46 | 80/80, first try 68 |
+| 80 single messages, set 1 | 80/80, first try 46 | 80/80, first try 68 |
 | 40 single messages, set 2 | 17/40, first try | 39/40, first try 37 |
 
 **Read the first-try numbers.** The code was improved after seeing the failures in every set, so the later numbers look better than new customers will. The hard conversations and both message sets were written for this project. Set 2 shows it best: on wording they were not tuned for, the rules alone understood 17 of 40 messages and the model 37. That is why there is a model at all. The 12 misses of the model on set 1 were all messages it never saw, because the free quota had run out and the rules answered.
 
-**Cost:** on the 300 samples the AI cost ₹0.06 for each shipment fixed, at Google's list price and ₹90 to the dollar. That leaves out the WhatsApp fee and desk time, which the pilot must add to compare with the ₹10 target.
+**Cost:** on the 300 samples the AI cost ₹0.05 for each shipment fixed, at Google's list price and ₹90 to the dollar. That leaves out the WhatsApp fee and desk time, which the pilot must add to compare with the ₹10 target.
 
 **Free quota:** the free Gemini tier allows 15 requests a minute per model. The agent skips the model when the rules explain every word, and has a second model to turn to. Past that it falls back to rules, and asks the customer again when it is not sure.
 
 ## Tests
 
 ```bash
-npm test            # 55 tests against a fake TMS that fails, times out and loses answers
+npm test            # 88 tests against a fake TMS that fails, times out and loses answers
 npm run typecheck
 npm run eval        # 300 sample conversations, rules only, 15% injected TMS faults
 npm run eval -- eval/hard_conversations.jsonl
@@ -110,7 +112,7 @@ npm run eval -- --model=gemini-3.5-flash-lite   # same, with the AI reader (need
 
 ## How AI was used
 
-**In the product:** Gemini 3.5 Flash-Lite reads messages that the rules cannot fully explain. It sees masked text only and returns a fixed set of fields. It never writes to customers and never calls the TMS. The console shows exactly what it saw, in the tab *What the AI saw*.
+**In the product:** Gemini 3.5 Flash-Lite reads messages that the rules cannot fully explain. It sees masked text only and returns a fixed set of fields. It never writes to customers and never calls the TMS. The console shows exactly what it saw, under *What the AI model saw*.
 
 **In the building:** Claude Code (Claude Opus 5.6) wrote most of the code, the tests and the first drafts of the documents, starting from the client pack. Things that AI-written code got wrong, and what caught them:
 
@@ -121,5 +123,6 @@ npm run eval -- --model=gemini-3.5-flash-lite   # same, with the AI reader (need
 | The model read "okay, but knock off ₹100" as a plain yes | Message set 1 | If the rules see a price condition, it is never a yes |
 | "I cannot give a discount but I will give you 10% off" passed the check on desk replies | Trying it in the console | Each part of the sentence is checked on its own |
 | The first full TMS read stopped at page 28 and never continued | Running against the real sandbox | Every page is read until one full read succeeds |
+| Tapping a reply button sent its text to the model, and 21 of 28 test paths failed | New tests for every button in 4 languages | A button carries its exact meaning, so no reading is needed |
 | Going back to an earlier slot after changing it was not saved | Reading the code again | The latest confirmed choice is compared, not any earlier one |
 | The model was asked about every message and used up the free quota | Message set 1 | The model is skipped when the rules explain every word |
