@@ -20,6 +20,7 @@ const PATHS = {
   filter: 'M4 6h16M7 12h10M10 18h4',
   back: 'M15 5l-7 7 7 7',
   down: 'M6 9l6 6 6-6',
+  up: 'M6 15l6-6 6 6',
   next: 'M6 5l9 7-9 7zM19 5v14',
   sidebar: 'M4 5h16v14H4zM9 5v14',
   exit: 'M14 4h5v16h-5M10 8l-4 4 4 4M6 12h9',
@@ -128,7 +129,7 @@ export function Ask({ question, onClose }: { question: Question; onClose: () => 
   )
 }
 
-export function Menu({ label, trigger, children }: { label: string; trigger: ReactNode; children: ReactNode }) {
+export function Menu({ label, trigger, up = false, children }: { label: string; trigger: ReactNode; up?: boolean; children: ReactNode }) {
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -143,8 +144,8 @@ export function Menu({ label, trigger, children }: { label: string; trigger: Rea
     }
   }, [open])
   return (
-    <div className="menu" ref={box}>
-      <button className="quiet" aria-label={label} aria-expanded={open} onClick={() => setOpen(!open)}>
+    <div className={up ? 'menu up' : 'menu'} ref={box}>
+      <button type="button" className="quiet" aria-label={label} aria-expanded={open} onClick={() => setOpen(!open)}>
         {trigger}
       </button>
       {open && (

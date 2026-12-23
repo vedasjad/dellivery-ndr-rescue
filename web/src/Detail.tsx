@@ -2,7 +2,7 @@ import { type FormEvent, Fragment, type ReactNode, useEffect, useRef, useState }
 import { api, usePolled } from './api'
 import { type Row, Status, Waiting } from './Console'
 import { ACTION, calendarDay, day, dayAndTime, heard, LANGUAGE, ordinal, READ_BY, type Reading, REASON, rupees, time } from './labels'
-import { ActionButton, Ask, Bones, Icon, type IconName, type Question, Sheet, Spinner, Timeline, type TimelineItem, useKeys, useToast } from './ui'
+import { ActionButton, Ask, Bones, Icon, type IconName, Menu, type Question, Sheet, Spinner, Timeline, type TimelineItem, useKeys, useToast } from './ui'
 
 interface Address {
   line1: string
@@ -168,7 +168,6 @@ export function Detail({ id, preview, user, notes, setNotes, onClose, onChange, 
   }
   useKeys({
     t: () => data && data.status !== 'opted_out' && !mine && takeOver(),
-    r: () => reply.current?.focus(),
     f: () => open && mine && setFinishing(true),
   })
 
@@ -189,6 +188,11 @@ export function Detail({ id, preview, user, notes, setNotes, onClose, onChange, 
             <strong>{data.customer.name}</strong>
             <small>
               {data.brand} · {LANGUAGE[data.language]}
+              {data.language !== 'en' && (
+                <button className="link" onClick={() => setNotes(!notes)}>
+                  {notes ? 'Hide English' : 'Show English'}
+                </button>
+              )}
             </small>
           </div>
           {data.waiting_since ? <Waiting since={data.waiting_since} /> : <Status value={data.status} />}
@@ -232,7 +236,7 @@ export function Detail({ id, preview, user, notes, setNotes, onClose, onChange, 
                     <time>{time(message.at)}</time>
                   </span>
                 </li>
-                {notes && reading && (
+                {(notes || data.language === 'en') && reading && (
                   <li className="reading" title={READ_BY[reading.by]}>
                     Customer {heard(reading)}
                   </li>
@@ -253,7 +257,7 @@ export function Detail({ id, preview, user, notes, setNotes, onClose, onChange, 
         {data.status === 'opted_out' ? (
           <p className="closed">This customer opted out. Nobody can message them from here.</p>
         ) : mine ? (
-          <Composer data={data} act={act} send={send} ask={setAsking} busy={busy} reply={reply} notes={notes} setNotes={setNotes} />
+          <Composer data={data} act={act} send={send} ask={setAsking} busy={busy} reply={reply} />
         ) : (
           <div className="closed">
             <p>
@@ -381,7 +385,7 @@ function Brief({ data, mine }: { data: ConversationDetail; mine: boolean }) {
   )
 }
 
-function Composer({ data, act, send: post, ask, busy: working, reply, notes, setNotes }: { data: ConversationDetail; act: Act; send: (text: string) => Promise<boolean>; ask: (question: Question) => void; busy: string | null; reply: React.RefObject<HTMLTextAreaElement | null>; notes: boolean; setNotes: (on: boolean) => void }) {
+function Composer({ data, act, send: post, ask, busy: working, reply }: { data: ConversationDetail; act: Act; send: (text: string) => Promise<boolean>; ask: (question: Question) => void; busy: string | null; reply: React.RefObject<HTMLTextAreaElement | null> }) {
   const [draft, setText] = useState(drafts.get(data.id) ?? '')
   const [tool, setTool] = useState<Action | null>(null)
   const busy = working !== null
@@ -398,16 +402,25 @@ function Composer({ data, act, send: post, ask, busy: working, reply, notes, set
     setDraft('')
     if (!(await post(text))) setDraft(text)
   }
+  const write = () => {
+    setTool(null)
+    setTimeout(() => reply.current?.focus())
+  }
+  useKeys({ r: write })
   const save = async (action: Action, body: object, done: string) => {
     if (await act('writes', { action, ...body }, done)) setTool(null)
   }
 
   return (
     <div className="composer">
-      <div className="tools" role="group" aria-label="Fix the delivery">
+      <div className="modes" role="group" aria-label="Reply or fix the delivery">
+        <button className={tool ? '' : 'on'} aria-pressed={!tool} onClick={write}>
+          <Icon name="send" size={16} /> Reply
+        </button>
         {TOOLS.filter(({ needs }) => data.actions.includes(needs)).map(({ action, name, icon }) => (
-          <button key={action} className={tool === action ? 'on' : data.brief.action === action && data.status === 'needs_human' ? 'hinted' : ''} aria-expanded={tool === action} onClick={() => setTool(tool === action ? null : action)}>
+          <button key={action} className={tool === action ? 'on' : ''} aria-pressed={tool === action} onClick={() => setTool(action)}>
             <Icon name={icon} size={16} /> {name}
+            {data.brief.action === action && data.status === 'needs_human' && <em>Suggested</em>}
           </button>
         ))}
       </div>
@@ -426,49 +439,45 @@ function Composer({ data, act, send: post, ask, busy: working, reply, notes, set
       {tool === 'rto' && <Return data={data} first={first} ask={ask} busy={busy} onSave={(reason) => save('rto', { reason }, `The order is going back to ${data.brand}. ${first} has been told.`)} />}
 
       {!tool && (
-        <>
-          <div className="suggested" role="group" aria-label="Suggested replies">
-            {data.replies.map((option) => (
-              <button
-                key={option.label}
-                className={suggested === option ? 'on' : ''}
-                title={option.gloss}
-                onClick={() => {
-                  setDraft(option.text)
-                  reply.current?.focus()
-                }}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
-          <form className="reply" onSubmit={send}>
-            <textarea
-              ref={reply}
-              value={draft}
-              rows={draft.length > 70 || draft.includes('\n') ? 3 : 1}
-              maxLength={1000}
-              placeholder={`Reply to ${first} in ${LANGUAGE[data.language]}`}
-              aria-label="Reply"
-              onChange={(event) => setDraft(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Escape') event.currentTarget.blur()
-                if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
-                event.preventDefault()
-                void send()
-              }}
-            />
+        <form className="reply" onSubmit={send}>
+          <textarea
+            ref={reply}
+            value={draft}
+            rows={draft.length > 90 || draft.includes('\n') ? 4 : 2}
+            maxLength={1000}
+            placeholder={`Write to ${first} in ${LANGUAGE[data.language]}`}
+            aria-label="Reply"
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') event.currentTarget.blur()
+              if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
+              event.preventDefault()
+              void send()
+            }}
+          />
+          {suggested && data.language !== 'en' && <p>In English: {suggested.gloss}</p>}
+          <footer>
+            <Menu label="Quick replies" up trigger={<>Quick replies <Icon name="up" size={14} /></>}>
+              {data.replies.map((option) => (
+                <button
+                  key={option.label}
+                  type="button"
+                  onClick={() => {
+                    setDraft(option.text)
+                    reply.current?.focus()
+                  }}
+                >
+                  <strong>{option.label}</strong>
+                  <small>{option.gloss || option.text}</small>
+                </button>
+              ))}
+            </Menu>
+            <small>Enter to send</small>
             <button className="primary" disabled={!draft.trim() || busy}>
               Send
             </button>
-          </form>
-          <div className="under">
-            <span>{suggested && data.language !== 'en' ? `In English: ${suggested.gloss}` : 'Enter sends, Shift + Enter adds a line'}</span>
-            <label>
-              <input type="checkbox" checked={notes} onChange={(event) => setNotes(event.target.checked)} /> English notes
-            </label>
-          </div>
-        </>
+          </footer>
+        </form>
       )}
     </div>
   )
