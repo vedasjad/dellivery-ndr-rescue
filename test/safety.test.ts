@@ -126,6 +126,18 @@ describe('promises', () => {
 })
 
 describe('opt-out', () => {
+  for (const [text, optedOut] of [
+    ['तुम लोग बेकार हो, परेशान मत करो।', false],
+    ['Pagal ho kya, baar baar message kyun', false],
+    ['you idiots, take my number off that list, never ping again', true],
+  ] as const)
+    it(`${optedOut ? 'keeps' : 'drops'} the opt-out a model reads in "${text}"`, async () => {
+      world = await makeWorld({ provider: new RecordingProvider({ intents: ['opt_out'] }) })
+      const { id } = await world.begin()
+      await world.say(id, text)
+      expect(world.service.conversation(id).status).toBe(optedOut ? 'opted_out' : 'closed')
+    })
+
   for (const text of ['STOP', 'stop.', 'Stop please', 'unsubscribe', 'mujhe message mat karo', 'मैसेज मत भेजो', 'மெசேஜ் அனுப்பாதீங்க'])
     it(`honours "${text}"`, async () => {
       world = await makeWorld()

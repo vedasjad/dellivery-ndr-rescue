@@ -1,5 +1,5 @@
-app = 'dellivery-ndr-rescue'
-primary_region = 'bom'
+app = 'ndr-rescue'
+primary_region = 'sin'
 
 [env]
   PORT = '8080'
@@ -7,7 +7,7 @@ primary_region = 'bom'
   POLL_TMS = 'on'
   SIMULATE_CUSTOMERS = 'on'
   CONTACTS_PER_MINUTE = '0.5'
-  PUBLIC_URL = 'https://dellivery-ndr-rescue.fly.dev'
+  PUBLIC_URL = 'https://ndr-rescue.fly.dev'
 
 [mounts]
   source = 'data'

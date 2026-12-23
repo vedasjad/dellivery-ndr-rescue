@@ -27,6 +27,7 @@ flowchart LR
 
 1. `agent/address.ts` finds the address, pincode, phone and name in the message on our own server and replaces them with tokens such as `[ADDRESS]`.
 2. `agent/understand.ts` turns the message into a small structured reading: intents, day, slot. If the rules can explain every word, no model is called. Otherwise the masked text goes to the model, which must answer in a strict JSON schema.
+   Where a wrong reading would be costly, the rules overrule the model: a price condition is never a yes, a new slot without a day keeps the chosen day, and an insult is not an opt-out unless it also asks us to stop messaging.
 3. `agent/policy.ts` takes the reading and the conversation state and decides what to ask, confirm or write. It is plain code with no network access apart from a pincode check, so it is easy to test.
 4. `agent/replies.ts` holds every sentence a customer can receive. The model cannot promise a discount because nothing it writes is ever sent.
 

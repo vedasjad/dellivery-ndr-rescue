@@ -264,6 +264,13 @@ export function readWithRules(text: string, now: Date): RuleReading {
   }
 }
 
+const ABOUT_MESSAGES = /messag|\bmsgs?\b|\btext(?:s|ing)?\b|\bsms\b|whats ?app|\bping|\bcontact|\bnumber\b|\blist\b|unsubscribe|\bspam|notif|मैसेज|संदेश|मेसेज|नंबर|संपर्क|மெசேஜ்|செய்தி|நம்பர்|எண்ணை|அனுப்ப|தொடர்பு/iu
+const STOP_WORD = /\b(?:stop|quit|no more|don'?t|do not|never|delete|remove|lose|end|unsubscribe|band|mat|bandh|hata\w*|vendam|venda)\b|बंद|मत|हटा|வேண்டாம்|நிறுத்து|அனுப்பாதீ|பண்ணாதீ|செய்யாதீ|நீக்கு/iu
+const LEAVE_ALONE = /\bleave me alone\b/iu
+
+export const asksToStopMessages = (text: string) =>
+  LEAVE_ALONE.test(text) || (ABOUT_MESSAGES.test(text) && STOP_WORD.test(text))
+
 const REFUSAL = /\b(?:no|not|cannot|can'?t|don'?t|unable|nahi|nahin|nhi)\b|नहीं|नही|முடியாது|இல்லை/iu
 const MONEY_OFFER =
   /\b(?:percent|per cent|pct)\s*(?:off|less|discount)\b|\bwaive|\bcompensat|\breimburs|\bspecial (?:price|rate|deal)\b|\bkam (?:kar|kr)\b|\b(?:paise|paisa)\s+(?:lauta|vaapas|waapas)|\bchho+t\b|मुआवज़ा|मुआवजा|कैशबैक|कूपन|मुफ़्त डिलीवरी|मुफ्त डिलीवरी|பணம்\s*திரும்ப|இலவச டெலிவரி|கேஷ்பேக்|கூப்பன்/iu

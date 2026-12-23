@@ -4,7 +4,7 @@ import { istDate } from './dates'
 import { detectLanguage, normalize } from './language'
 import type { LlmCallRecord, LlmReader } from './llm'
 import { type AgentState, isAwaitingAddress } from './policy'
-import { explainsEveryWord, readWithRules } from './rules'
+import { asksToStopMessages, explainsEveryWord, readWithRules } from './rules'
 import type { Understanding } from './understanding'
 
 const ASKED: Record<AgentState['awaiting'], string> = {
@@ -59,6 +59,10 @@ export async function understand(raw: string, context: UnderstandContext): Promi
     if (!rules.intents.has(intent)) continue
     reading.intents.add(intent)
     reading.intents.delete('confirm')
+  }
+  if (rules.intents.has('abuse') && reading.intents.has('opt_out') && !asksToStopMessages(parsed.rest)) {
+    reading.intents.delete('opt_out')
+    reading.intents.add('abuse')
   }
   return withAddress(reading, 'llm')
 }

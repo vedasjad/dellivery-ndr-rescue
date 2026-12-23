@@ -2,7 +2,7 @@
 
 When a cash-on-delivery parcel is not delivered, this agent messages the customer in their language, finds out what went wrong, books a new slot or fixes the address, and saves the result in the TMS. The operations desk watches every chat and can step in.
 
-**Live:** not deployed yet
+**Live:** https://ndr-rescue.fly.dev
 **Discovery note:** [docs/discovery.md](docs/discovery.md) · **Design:** [ARCHITECTURE.md](ARCHITECTURE.md)
 
 ## Try it in two minutes
@@ -87,14 +87,14 @@ All runs use a fake TMS that fails or loses the answer on 15% of calls. A conver
 
 | Test set | Rules only | With Gemini 3.5 Flash-Lite |
 |---|---|---|
-| 300 sample conversations from the client pack | 300/300 | not scored yet |
+| 300 sample conversations from the client pack | 300/300 | 300/300, first try 289 |
 | 62 harder conversations (changes of mind, mixed languages, tricks) | 62/62, first try 59 | 62/62, first try 61 |
-| 80 single messages, set 1 | 79/80, first try 46 | 79/80, first try 68 |
+| 80 single messages, set 1 | 79/80, first try 46 | 80/80, first try 68 |
 | 40 single messages, set 2 | 17/40, first try | 39/40, first try 37 |
 
-**Read the first-try numbers.** The hard conversations and both message sets were written for this project, and the code was improved after seeing the failures, so the later numbers look better than new customers will. Set 2 shows it best: on wording they were not tuned for, the rules alone understood 17 of 40 messages and the model 37. That is why there is a model at all. The 12 misses of the model on set 1 were all messages it never saw, because the free quota had run out and the rules answered.
+**Read the first-try numbers.** The code was improved after seeing the failures in every set, so the later numbers look better than new customers will. The hard conversations and both message sets were written for this project. Set 2 shows it best: on wording they were not tuned for, the rules alone understood 17 of 40 messages and the model 37. That is why there is a model at all. The 12 misses of the model on set 1 were all messages it never saw, because the free quota had run out and the rules answered.
 
-**Cost:** on the hard conversations the AI cost ₹0.03 for each shipment fixed, at Google's list price and ₹90 to the dollar. That leaves out the WhatsApp fee and desk time, which the pilot must add to compare with the ₹10 target.
+**Cost:** on the 300 samples the AI cost ₹0.06 for each shipment fixed, at Google's list price and ₹90 to the dollar. That leaves out the WhatsApp fee and desk time, which the pilot must add to compare with the ₹10 target.
 
 **Free quota:** the free Gemini tier allows 15 requests a minute per model. The agent skips the model when the rules explain every word, and has a second model to turn to. Past that it falls back to rules, and asks the customer again when it is not sure.
 
@@ -117,6 +117,8 @@ npm run eval -- --model=gemini-3.5-flash-lite   # same, with the AI reader (need
 | Problem | Found by | Fix |
 |---|---|---|
 | The model read "no wait, evening" as today instead of the day already chosen | Hard conversation set | If a customer names only a slot, "today" from the model is ignored |
+| The model opted out 11 angry customers who had only insulted us | 300 samples with the model on | An insult counts as an opt-out only if the text also asks us to stop messaging |
+| The model read "okay, but knock off ₹100" as a plain yes | Message set 1 | If the rules see a price condition, it is never a yes |
 | "I cannot give a discount but I will give you 10% off" passed the check on desk replies | Trying it in the console | Each part of the sentence is checked on its own |
 | The first full TMS read stopped at page 28 and never continued | Running against the real sandbox | Every page is read until one full read succeeds |
 | Going back to an earlier slot after changing it was not saved | Reading the code again | The latest confirmed choice is compared, not any earlier one |
