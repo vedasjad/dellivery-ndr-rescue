@@ -130,6 +130,6 @@ npm run eval -- --model=gemini-3.5-flash-lite   # same, with the AI reader (need
 | Tapping a reply button sent its text to the model, and 21 of 28 test paths failed | New tests for every button in 4 languages | A button carries its exact meaning, so no reading is needed |
 | Going back to an earlier slot after changing it was not saved | Reading the code again | The latest confirmed choice is compared, not any earlier one |
 | "Yes, return it" was a yes and a cancel at once, so the agent asked the same question for ever | New conversations | Agreeing to the return that was just proposed counts as the yes |
-| "No, plot 19 not 9" was saved as the address | New conversations | The number is replaced in the address already given |
+| "No, plot 19 not 9" and "New place is 14, Lake View Apartments" were saved word for word as the address | New conversations | The number is replaced in the address already given, and the lead-in words are cut |
 | "Stop sending the rider without calling first" opted the customer out | New conversations | The rules look at what should stop. "Stop sending order updates" still opts out |
 | The model was asked about every message and used up the free quota | Message set 1 | The model is skipped when the rules explain every word |
