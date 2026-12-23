@@ -1,8 +1,8 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react'
-import { api, usePolled } from './api'
+import { api, useOffline, usePolled } from './api'
 import { type AddressForm, composeAddress } from './compose'
 import { calendarDay, rupees, time } from './labels'
-import { Icon, Sheet, Timeline, type TimelineItem } from './ui'
+import { Bones, Icon, Sheet, Timeline, type TimelineItem } from './ui'
 
 interface Option {
   label: string
@@ -32,9 +32,10 @@ export function Chat({ token }: { token: string }) {
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState<string | null>(null)
   const [problem, setProblem] = useState('')
-  const [sheet, setSheet] = useState<'days' | 'address' | 'steps' | null>(null)
+  const [sheet, setSheet] = useState<'days' | 'address' | 'steps' | 'person' | null>(null)
   const log = useRef<HTMLOListElement>(null)
   const count = data?.messages.length ?? 0
+  const offline = useOffline()
   const speaks = useVoice(data ? VOICE[data.language] : null)
 
   useEffect(() => {
@@ -62,7 +63,7 @@ export function Chat({ token }: { token: string }) {
     void send(text)
   }
 
-  if (!data) return <main className="empty">{error ? error.message : 'Opening the chat…'}</main>
+  if (!data) return error && error.status !== 0 ? <NoChat message={error.message} /> : <ChatBones />
   const { ui, options, delivery, messages } = data
   const saved = sending && messages.some((m) => m.author === 'customer' && m.text === sending && Date.now() - Date.parse(m.at) < 60_000)
   const offers = sending ? null : options
@@ -96,6 +97,11 @@ export function Chat({ token }: { token: string }) {
           </div>
           <b>{rupees(data.amount)}</b>
         </div>
+        {offline && (
+          <p className="offline" role="status">
+            {ui.offline}
+          </p>
+        )}
         <ol ref={log} aria-live="polite">
           {messages.map((message, index) => (
             <Bubble
@@ -148,7 +154,7 @@ export function Chat({ token }: { token: string }) {
             </p>
           )}
           {options && (
-            <button type="button" className="ask-person" disabled={sending !== null} onClick={() => send(ui.personText!)}>
+            <button type="button" className="ask-person" disabled={sending !== null} onClick={() => setSheet('person')}>
               {ui.personAsk}
             </button>
           )}
@@ -184,10 +190,52 @@ export function Chat({ token }: { token: string }) {
           </div>
         </Sheet>
       )}
+      {sheet === 'person' && (
+        <Sheet title={ui.personAsk!} closeLabel={ui.close} onClose={() => setSheet(null)}>
+          <div className="question">
+            <p>{ui.personNote}</p>
+            <footer>
+              <button onClick={() => setSheet(null)}>{ui.close}</button>
+              <button className="primary" data-focus onClick={() => send(ui.personText!)}>
+                {ui.personAsk}
+              </button>
+            </footer>
+          </div>
+        </Sheet>
+      )}
       {sheet === 'address' && <AddressSheet ui={ui} onClose={() => setSheet(null)} onSend={(form) => send(composeAddress(form))} />}
     </main>
   )
 }
+
+const ChatBones = () => (
+  <main className="stage">
+    <section className="chat" aria-busy aria-label="Opening the chat">
+      <header>
+        <span className="avatar" />
+        <Bones widths={['120px', '80px']} />
+      </header>
+      <ol>
+        <li className="bubble">
+          <Bones widths={['240px', '260px', '180px']} />
+        </li>
+      </ol>
+    </section>
+  </main>
+)
+
+const NoChat = ({ message }: { message: string }) => (
+  <main className="empty">
+    <div>
+      <Icon name="inbox" size={36} />
+      <h1>{message}</h1>
+      <p>Open a new demo chat from the start page.</p>
+      <a className="button" href="/">
+        Go to the start page
+      </a>
+    </div>
+  </main>
+)
 
 function AddressSheet({ ui, onClose, onSend }: { ui: Record<string, string>; onClose: () => void; onSend: (form: AddressForm) => void }) {
   const [wrongPincode, setWrongPincode] = useState(false)

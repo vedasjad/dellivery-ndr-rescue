@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { usePolled } from './api'
 import type { Filters } from './Console'
 import { LANGUAGE, type Queue, REASON, rupees } from './labels'
-import { Icon } from './ui'
+import { Bones, Icon } from './ui'
 
 interface Group {
   name: string
@@ -45,8 +45,8 @@ const count = (n: number) => n.toLocaleString('en-IN')
 export function Results({ onOpen }: { onOpen: (queue: Queue, filters: Partial<Filters>) => void }) {
   const [source, setSource] = useState<Source>('ops')
   const [by, setBy] = useState<keyof typeof BREAKDOWN>('byReason')
-  const { data, error } = usePolled<ResultsData>(`/api/console/metrics?source=${source}`, 10_000)
-  if (!data) return <section className="results">{error?.message ?? 'Loading…'}</section>
+  const { data, stale, error } = usePolled<ResultsData>(`/api/console/metrics?source=${source}`, 10_000)
+  if (!data) return error ? <section className="results">{error.message}</section> : <ResultsBones />
   const { total, medianMinutes, model, writes, withoutPerson, handoffs } = data
   const names: Record<string, string> = by === 'byReason' ? REASON : by === 'byLanguage' ? LANGUAGE : {}
   const costPerRescue = total.rescued > 0 ? model.cost / total.rescued : null
@@ -61,7 +61,7 @@ export function Results({ onOpen }: { onOpen: (queue: Queue, filters: Partial<Fi
   ]
 
   return (
-    <section className="results">
+    <section className={stale ? 'results stale' : 'results'} aria-busy={stale}>
       <header>
         <h1>Results</h1>
         <select aria-label="Which chats" value={source} onChange={(event) => setSource(event.target.value as Source)}>
@@ -196,6 +196,28 @@ export function Results({ onOpen }: { onOpen: (queue: Queue, filters: Partial<Fi
     </section>
   )
 }
+
+const ResultsBones = () => (
+  <section className="results" aria-busy aria-label="Loading results">
+    <header>
+      <h1>Results</h1>
+    </header>
+    <div className="tiles">
+      {[0, 1, 2, 3, 4].map((tile) => (
+        <div key={tile}>
+          <Bones widths={['70%', '45%', '85%']} />
+        </div>
+      ))}
+    </div>
+    <div className="pair">
+      {[0, 1].map((side) => (
+        <section key={side}>
+          <Bones widths={['55%', '100%', '80%', '60%', '40%']} />
+        </section>
+      ))}
+    </div>
+  </section>
+)
 
 function duration(minutes: number) {
   if (minutes < 1) return `${Math.round(minutes * 60)} s`

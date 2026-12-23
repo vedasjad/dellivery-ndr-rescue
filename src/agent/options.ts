@@ -48,25 +48,25 @@ export const CHAT_UI: Record<Lang, Record<string, string>> = {
   en: {
     placeholder: 'Type a message', pick: 'Choose day and time', fill: 'Fill in address', more: 'or type your answer', typing: 'typing…', automated: 'Automated assistant',
     person: 'You are chatting with a person', personAsk: 'Talk to a person', personText: 'I want to talk to a person', optedOut: 'You have opted out. We will not message you again.',
-    house: 'House or flat number, building', street: 'Street or area', landmark: 'Landmark nearby (if any)', pincode: 'Pincode', pincodeWrong: 'A pincode has 6 digits', send: 'Send', close: 'Close', listen: 'Listen',
+    house: 'House or flat number, building', street: 'Street or area', landmark: 'Landmark nearby (if any)', pincode: 'Pincode', pincodeWrong: 'A pincode has 6 digits', personNote: 'A team member will reply here. It may take some time.', offline: 'No connection. Trying again…', send: 'Send', close: 'Close', listen: 'Listen',
     failed: 'Not delivered yet', booked: 'Coming', returning: 'Going back to the brand', paid: 'Payment link sent',
   },
   hinglish: {
     placeholder: 'Message likhein', pick: 'Din aur time chunein', fill: 'Address bharein', more: 'ya khud likhein', typing: 'typing…', automated: 'Automated assistant',
     person: 'Aap team member se baat kar rahe hain', personAsk: 'Kisi se baat karein', personText: 'Mujhe kisi insaan se baat karni hai', optedOut: 'Aap opt out ho gaye hain. Hum aapko dobara message nahi karenge.',
-    house: 'Ghar ya flat number, building', street: 'Gali ya area', landmark: 'Paas ka landmark (agar ho)', pincode: 'Pincode', pincodeWrong: 'Pincode mein 6 number hote hain', send: 'Bhejein', close: 'Band karein', listen: 'Sunein',
+    house: 'Ghar ya flat number, building', street: 'Gali ya area', landmark: 'Paas ka landmark (agar ho)', pincode: 'Pincode', pincodeWrong: 'Pincode mein 6 number hote hain', personNote: 'Hamari team ka koi member yahin reply karega. Ismein thoda samay lag sakta hai.', offline: 'Connection nahi hai. Phir se koshish ho rahi hai…', send: 'Bhejein', close: 'Band karein', listen: 'Sunein',
     failed: 'Abhi deliver nahi hua', booked: 'Aa raha hai', returning: 'Brand ko wapas ja raha hai', paid: 'Payment link bheja gaya',
   },
   hi: {
     placeholder: 'संदेश लिखें', pick: 'दिन और समय चुनें', fill: 'पता भरें', more: 'या खुद लिखें', typing: 'लिख रहे हैं…', automated: 'ऑटोमेटेड असिस्टेंट',
     person: 'आप हमारी टीम से बात कर रहे हैं', personAsk: 'किसी से बात करें', personText: 'मुझे किसी इंसान से बात करनी है', optedOut: 'आपको सूची से हटा दिया गया है। हम आपको दोबारा संदेश नहीं भेजेंगे।',
-    house: 'घर या फ्लैट नंबर, बिल्डिंग', street: 'गली या इलाका', landmark: 'पास का लैंडमार्क (अगर हो)', pincode: 'पिनकोड', pincodeWrong: 'पिनकोड में 6 अंक होते हैं', send: 'भेजें', close: 'बंद करें', listen: 'सुनें',
+    house: 'घर या फ्लैट नंबर, बिल्डिंग', street: 'गली या इलाका', landmark: 'पास का लैंडमार्क (अगर हो)', pincode: 'पिनकोड', pincodeWrong: 'पिनकोड में 6 अंक होते हैं', personNote: 'हमारी टीम का कोई सदस्य यहीं जवाब देगा। इसमें थोड़ा समय लग सकता है।', offline: 'कनेक्शन नहीं है। फिर से कोशिश हो रही है…', send: 'भेजें', close: 'बंद करें', listen: 'सुनें',
     failed: 'अभी डिलीवर नहीं हुआ', booked: 'आ रहा है', returning: 'ब्रांड को वापस जा रहा है', paid: 'भुगतान लिंक भेजा गया',
   },
   ta: {
     placeholder: 'செய்தியை எழுதுங்கள்', pick: 'நாள், நேரம் தேர்வு', fill: 'முகவரி நிரப்பவும்', more: 'அல்லது நீங்களே எழுதுங்கள்', typing: 'எழுதுகிறார்…', automated: 'தானியங்கி உதவியாளர்',
     person: 'எங்கள் குழுவுடன் பேசுகிறீர்கள்', personAsk: 'ஒருவரிடம் பேசவும்', personText: 'ஒரு மனிதரிடம் பேச வேண்டும்', optedOut: 'நீங்கள் விலகிவிட்டீர்கள். இனி செய்தி அனுப்ப மாட்டோம்.',
-    house: 'வீட்டு எண், கட்டிடம்', street: 'தெரு அல்லது பகுதி', landmark: 'அருகிலுள்ள அடையாளம் (இருந்தால்)', pincode: 'பின்கோடு', pincodeWrong: 'பின்கோடு 6 இலக்கங்கள்', send: 'அனுப்பு', close: 'மூடு', listen: 'கேளுங்கள்',
+    house: 'வீட்டு எண், கட்டிடம்', street: 'தெரு அல்லது பகுதி', landmark: 'அருகிலுள்ள அடையாளம் (இருந்தால்)', pincode: 'பின்கோடு', pincodeWrong: 'பின்கோடு 6 இலக்கங்கள்', personNote: 'எங்கள் குழுவில் ஒருவர் இங்கேயே பதிலளிப்பார். இதற்குச் சிறிது நேரம் ஆகலாம்.', offline: 'இணைப்பு இல்லை. மீண்டும் முயல்கிறது…', send: 'அனுப்பு', close: 'மூடு', listen: 'கேளுங்கள்',
     failed: 'இன்னும் டெலிவரி ஆகவில்லை', booked: 'வருகிறது', returning: 'பிராண்டுக்குத் திரும்புகிறது', paid: 'கட்டண இணைப்பு அனுப்பப்பட்டது',
   },
 }

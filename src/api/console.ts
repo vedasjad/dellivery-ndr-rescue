@@ -107,7 +107,7 @@ export function consoleRoutes(app: FastifyInstance, { service, db, clock, users,
   app.register(async (secure) => {
     secure.addHook('preHandler', signedIn)
 
-    secure.get('/api/console/me', (request) => ({ user: request.user, brands: brandNames(), ...status() }))
+    secure.get('/api/console/me', (request) => ({ user: request.user, brands: brandNames(), holding: service.heldBy(request.user).length, ...status() }))
 
     secure.get('/api/console/conversations', (request) => {
       const query = ListQuery.parse(request.query)
@@ -148,7 +148,7 @@ export function consoleRoutes(app: FastifyInstance, { service, db, clock, users,
            LIMIT @limit OFFSET @offset`,
         )
         .all({ ...values, limit: PAGE_SIZE, offset: (query.page - 1) * PAGE_SIZE })
-      return { rows, counts, oldestWaiting: oldest.at, pageSize: PAGE_SIZE }
+      return { queue: query.queue, rows, counts, oldestWaiting: oldest.at, pageSize: PAGE_SIZE }
     })
 
     secure.get<{ Params: { id: string } }>('/api/console/conversations/:id', (request) => {
@@ -170,6 +170,7 @@ export function consoleRoutes(app: FastifyInstance, { service, db, clock, users,
         attempted_at: row.attempted_at,
         actions: brandConfig(row.brand).allowedActions,
         brief: briefFor(row.status_reason, state),
+        booked: state.done.reattempt ?? null,
         wanted: { date: state.draft.date ?? null, slot: state.draft.slot ?? null, address: state.draft.address ?? null },
         bookable: bookableDates(clock.now()).map((date) => ({ date, slots: openSlots(date, clock.now()) })),
         replies: service.deskReplies(row),
@@ -187,7 +188,8 @@ export function consoleRoutes(app: FastifyInstance, { service, db, clock, users,
     })
 
     secure.post<{ Params: { id: string } }>('/api/console/conversations/:id/take-over', (request) => {
-      service.takeOver(request.params.id, request.user)
+      const { from } = z.object({ from: z.string().optional() }).parse(request.body ?? {})
+      service.takeOver(request.params.id, request.user, from)
       return { ok: true }
     })
     secure.post('/api/console/next', (request) => ({ id: service.takeNext(request.user) }))
@@ -197,8 +199,14 @@ export function consoleRoutes(app: FastifyInstance, { service, db, clock, users,
       return { ok: true }
     })
     secure.post<{ Params: { id: string } }>('/api/console/conversations/:id/release', (request) => {
-      service.release(request.params.id, request.user)
+      const { to } = z.object({ to: z.enum(['agent', 'queue']).optional() }).parse(request.body ?? {})
+      service.release(request.params.id, request.user, to)
       return { ok: true }
+    })
+    secure.post('/api/console/release-all', (request) => {
+      const held = service.heldBy(request.user)
+      for (const id of held) service.release(id, request.user, 'queue')
+      return { released: held.length }
     })
     secure.post<{ Params: { id: string } }>('/api/console/conversations/:id/messages', (request) => {
       const { text } = z.object({ text: z.string().trim().min(1).max(1000) }).parse(request.body)

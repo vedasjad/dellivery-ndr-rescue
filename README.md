@@ -73,7 +73,7 @@ Each call answers after the agent has finished, including the save to the TMS.
 | M2 | TMS client: retries, rate limit, pages, idempotent writes | Done |
 | M3 | Agent: a flow per failure reason, 4 languages, confirm before saving, one reminder, polite close | Done |
 | M4 | Write-back and a timeline per shipment | Done |
-| M5 | Console: queues by waiting time, filters, a brief for each handoff, take over, book and finish, results against targets, keyboard shortcuts | Done |
+| M5 | Console: queues by waiting time, filters, a brief for each handoff, take over, book and finish, a question before anything that changes a booking or ends a case, results against targets, keyboard shortcuts | Done |
 | M6 | Safety: masking, no money promises (agent and desk), STOP | Done |
 | G1 | Evaluation on the 300 samples, cost per rescued shipment | Done |
 | G2 | Settings per brand | Done |
@@ -103,7 +103,7 @@ All runs use a fake TMS that fails or loses the answer on 15% of calls. A conver
 ## Tests
 
 ```bash
-npm test            # 88 tests against a fake TMS that fails, times out and loses answers
+npm test            # 93 tests against a fake TMS that fails, times out and loses answers
 npm run typecheck
 npm run eval        # 300 sample conversations, rules only, 15% injected TMS faults
 npm run eval -- eval/hard_conversations.jsonl

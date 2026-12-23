@@ -38,6 +38,9 @@ The desk is small, so the console answers three questions in this order: who is 
 
 - **Queues, not a feed.** Handoffs are sorted by how long the customer has waited. *Take next case* gives the longest wait to one person, so two people never pick the same chat.
 - **A brief for every handoff** (`brief.ts`). The reason, one line of advice, what the customer wants, and what is already saved. It comes from the conversation state in code, not from an AI summary, so it cannot invent anything.
+- **An unsolved case cannot get lost.** It stays in the queue while the customer keeps writing. Giving it back asks who continues: a colleague, with the old waiting time, or the agent. Signing out with open chats asks the same.
+- **A question only where a mistake costs something.** Changing a booking or address shows old and new side by side. Returning an order, finishing a case and taking a chat from a colleague also ask. A first booking, a reply and a payment link do not.
+- **Colour means something.** Green is the next step, amber and red are waiting time. Everything else is neutral.
 - **English notes.** Agent messages are stored with their English version, and each customer message shows how the agent read it. Someone who does not read Tamil can still follow a Tamil chat. Customer messages are not translated word for word.
 - **A clear end.** After a fix, the chat goes back to the agent. If nothing can be fixed, the person finishes the case with a reason, which stays in the timeline.
 
@@ -58,7 +61,7 @@ The key is `AWB:action:conversation:number`. It includes the AWB because the TMS
 
 `tms/limiter.ts` is a sliding window of 28 calls. Chats and write-backs go first, and 10 calls are kept for them, so polling can never slow down a customer. `Retry-After` pauses everything.
 
-Closed failures leave the feed and new ones join at the end, so pages shift while we read. The poller starts at the last page and walks back. After the first full read it stops at the first page with nothing new, which is usually one call.
+Closed failures leave the feed and new ones join at the end, so pages shift while we read. The poller starts at the last page and walks back. After the first full read it stops at the first page with nothing new, which is usually one call. The time of the last complete read is saved, so a restart does not read all 40 pages again. If a later read breaks off between new pages, that mark is cleared and the next read starts over, so no page is skipped.
 
 The webhook is only a hint to poll now. Its content is not trusted, because it is not signed and the TMS team says it drops events.
 
@@ -85,7 +88,8 @@ The webhook is only a hint to poll now. Its content is not trusted, because it i
 | First AI model is slow | After 2.5 seconds the second model is asked too. The first good answer wins |
 | No model answers within 9 seconds | Rules read the message |
 | Nobody understands the customer 3 times | Handed to the desk |
-| Server restarts | All state is in SQLite. Pending writes and reminders continue |
+| Server restarts | All state is in SQLite. Pending writes and reminders continue, and the TMS is not read from the start again |
+| Console loses the server | A line says so, the last data stays on screen, and it recovers by itself |
 | Message arrives while another is being handled | It waits for its turn |
 
 ## Trade-offs

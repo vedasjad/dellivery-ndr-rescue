@@ -1,8 +1,8 @@
 import { type FormEvent, Fragment, type ReactNode, useEffect, useRef, useState } from 'react'
 import { api, usePolled } from './api'
-import { Status, Waiting } from './Console'
+import { type Row, Status, Waiting } from './Console'
 import { ACTION, calendarDay, day, dayAndTime, heard, LANGUAGE, ordinal, READ_BY, type Reading, REASON, rupees, time } from './labels'
-import { Icon, type IconName, Sheet, Timeline, type TimelineItem, useKeys, useToast } from './ui'
+import { ActionButton, Ask, Bones, Icon, type IconName, type Question, Sheet, Spinner, Timeline, type TimelineItem, useKeys, useToast } from './ui'
 
 interface Address {
   line1: string
@@ -38,6 +38,7 @@ interface ConversationDetail {
   actions: string[]
   brief: { advice: string; action: Action | null; facts: { name: string; value: string }[] }
   wanted: { date: string | null; slot: string | null; address: Partial<Address> | null }
+  booked: { date: string; slot: string } | null
   bookable: { date: string; slots: string[] }[]
   replies: { label: string; text: string; gloss: string }[]
   finishReasons: string[]
@@ -48,6 +49,8 @@ interface ConversationDetail {
 }
 type Action = 'reattempt' | 'address' | 'payment-mode' | 'rto'
 type Act = (path: string, body: object, done: string) => Promise<boolean>
+
+const drafts = new Map<string, string>()
 
 const TOOLS: { action: Action; needs: string; name: string; icon: IconName }[] = [
   { action: 'reattempt', needs: 'reattempt', name: 'Book a delivery', icon: 'calendar' },
@@ -61,6 +64,7 @@ const WIDE = '(min-width: 1340px)'
 
 interface Props {
   id: string
+  preview: Row | undefined
   user: string
   notes: boolean
   setNotes: (on: boolean) => void
@@ -70,11 +74,13 @@ interface Props {
   onTaken: () => void
 }
 
-export function Detail({ id, user, notes, setNotes, onClose, onChange, onNext, onTaken }: Props) {
+export function Detail({ id, preview, user, notes, setNotes, onClose, onChange, onNext, onTaken }: Props) {
   const { data, error, refresh } = usePolled<ConversationDetail>(`/api/console/conversations/${id}`, 3000)
   const [panel, setPanel] = useState(() => matchMedia(WIDE).matches)
   const [finishing, setFinishing] = useState(false)
-  const [busy, setBusy] = useState(false)
+  const [asking, setAsking] = useState<Question | null>(null)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [sending, setSending] = useState<string | null>(null)
   const toast = useToast()
   const log = useRef<HTMLOListElement>(null)
   const atEnd = useRef(true)
@@ -87,7 +93,7 @@ export function Detail({ id, user, notes, setNotes, onClose, onChange, onNext, o
 
   useEffect(() => {
     log.current?.scrollTo({ top: log.current.scrollHeight })
-  }, [count])
+  }, [count, sending])
   useEffect(() => {
     const element = log.current
     if (!element) return
@@ -97,7 +103,7 @@ export function Detail({ id, user, notes, setNotes, onClose, onChange, onNext, o
   }, [data === null])
 
   const act: Act = async (path, body, done) => {
-    setBusy(true)
+    setBusy(path)
     try {
       const result = await api<{ status?: string }>(`/api/console/conversations/${id}/${path}`, body)
       const pending = result.status === 'pending'
@@ -109,29 +115,66 @@ export function Detail({ id, user, notes, setNotes, onClose, onChange, onNext, o
     } finally {
       await refresh()
       onChange()
-      setBusy(false)
+      setBusy(null)
     }
   }
-  const takeOver = async () => {
-    if (!(await act('take-over', {}, ''))) return
+  const send = async (text: string) => {
+    setSending(text)
+    const sent = await act('messages', { text }, '')
+    setSending(null)
+    return sent
+  }
+  const take = async (from: string) => {
+    if (!(await act('take-over', { from }, ''))) return
     onTaken()
     setTimeout(() => reply.current?.focus())
   }
+  const takeOver = () => {
+    if (!data || busy) return
+    const holder = data.handled_by
+    if (holder === 'agent' && data.status !== 'active') return void take(holder)
+    const other = holder !== 'agent'
+    setAsking({
+      title: other ? `Take this chat from ${holder}?` : 'Take over from the agent?',
+      body: <p>{other ? `${holder} is handling it now and will not be able to reply any more.` : 'The agent is still talking to this customer. It stays quiet until you give the chat back.'}</p>,
+      action: { label: 'Take over', run: () => take(holder) },
+    })
+  }
   const finish = async (reason: string) => {
+    const done = await act('finish', { reason }, '')
     setFinishing(false)
-    if (!(await act('finish', { reason }, ''))) return
+    if (!done) return
+    drafts.delete(id)
     toast({ text: `Finished: ${reason.toLowerCase()}`, action: next })
   }
-  const giveBack = async () => {
-    if (await act('release', {}, '')) toast({ text: 'The agent has this chat again.', action: next })
+  const release = async (to: 'agent' | 'queue') => {
+    if (!(await act('release', { to }, ''))) return
+    drafts.delete(id)
+    toast({ text: to === 'queue' ? 'The case is back in the queue.' : 'The agent has this chat again.', action: next })
+  }
+  const giveBack = () => {
+    const unsent = drafts.get(id)?.trim() ? 'Your unsent reply will be deleted.' : ''
+    if (data?.status === 'needs_human')
+      return setAsking({
+        title: 'This case is not solved yet',
+        body: <p>Who should continue? {unsent}</p>,
+        choices: [
+          { label: 'Put it back in the queue', note: 'Someone else picks it up. The customer keeps their place.', run: () => release('queue') },
+          { label: 'Let the agent continue', note: 'Choose this if the customer only needs to pick a day or fix the address.', run: () => release('agent') },
+        ],
+      })
+    if (unsent) return setAsking({ title: 'Give back without sending?', body: <p>{unsent}</p>, action: { label: 'Give back', run: () => release('agent') } })
+    void release('agent')
   }
   useKeys({
-    t: () => data && data.status !== 'opted_out' && !mine && void takeOver(),
+    t: () => data && data.status !== 'opted_out' && !mine && takeOver(),
     r: () => reply.current?.focus(),
     f: () => open && mine && setFinishing(true),
   })
 
-  if (!data) return <section className="detail none">{error?.message ?? 'Loading…'}</section>
+  if (!data) return error && error.status !== 0 ? <section className="detail none">{error.message}</section> : <DetailBones preview={preview} onClose={onClose} />
+  const last = data.messages.at(-1)
+  const sent = sending !== null && last?.author === `human:${user}` && last.text === sending
   const readings = new Map(data.events.filter((event) => event.type === 'understood').map((event) => [event.detail.message as number, event.detail as unknown as Reading]))
   const heldByOther = data.handled_by !== 'agent' && !mine
 
@@ -154,11 +197,11 @@ export function Detail({ id, user, notes, setNotes, onClose, onChange, onNext, o
           </button>
           {mine && (
             <>
-              <button className={fixed ? 'primary' : ''} disabled={busy} onClick={giveBack} title="The agent answers from here on">
+              <ActionButton className={fixed ? 'primary' : ''} busy={busy === 'release'} disabled={busy !== null} onClick={giveBack}>
                 {fixed ? 'Done, give back' : 'Give back'}
-              </button>
+              </ActionButton>
               {open && (
-                <button disabled={busy} onClick={() => setFinishing(true)}>
+                <button disabled={busy !== null} onClick={() => setFinishing(true)}>
                   Finish case
                 </button>
               )}
@@ -197,12 +240,20 @@ export function Detail({ id, user, notes, setNotes, onClose, onChange, onNext, o
               </Fragment>
             )
           })}
+          {sending !== null && !sent && (
+            <li className="bubble mine pending">
+              {sending}
+              <span className="foot">
+                <Spinner /> Sending
+              </span>
+            </li>
+          )}
         </ol>
 
         {data.status === 'opted_out' ? (
           <p className="closed">This customer opted out. Nobody can message them from here.</p>
         ) : mine ? (
-          <Composer data={data} act={act} busy={busy} reply={reply} notes={notes} setNotes={setNotes} />
+          <Composer data={data} act={act} send={send} ask={setAsking} busy={busy} reply={reply} notes={notes} setNotes={setNotes} />
         ) : (
           <div className="closed">
             <p>
@@ -214,30 +265,102 @@ export function Detail({ id, user, notes, setNotes, onClose, onChange, onNext, o
                     ? 'The agent is answering this chat.'
                     : 'This case is finished. The agent answers if the customer writes again.'}
             </p>
-            <button className={data.status === 'needs_human' && !heldByOther ? 'primary' : ''} disabled={busy} onClick={takeOver}>
+            <ActionButton className={data.status === 'needs_human' && !heldByOther ? 'primary' : ''} busy={busy === 'take-over'} onClick={takeOver}>
               Take over <kbd>t</kbd>
-            </button>
+            </ActionButton>
           </div>
         )}
       </div>
 
       {panel && <Panel data={data} onClose={() => setPanel(false)} />}
 
-      {finishing && (
-        <Sheet title="How did this case end?" onClose={() => setFinishing(false)}>
-          <div className="reasons">
-            {data.finishReasons.map((reason) => (
-              <button key={reason} onClick={() => finish(reason)}>
-                {reason}
-              </button>
-            ))}
-            <p>The case closes and leaves your list. The customer gets no message.</p>
-          </div>
-        </Sheet>
-      )}
+      {asking && <Ask question={asking} onClose={() => setAsking(null)} />}
+      {finishing && <Finish reasons={data.finishReasons} unsent={Boolean(drafts.get(id)?.trim())} busy={busy === 'finish'} onFinish={finish} onClose={() => setFinishing(false)} />}
     </section>
   )
 }
+
+function DetailBones({ preview, onClose }: { preview: Row | undefined; onClose: () => void }) {
+  return (
+    <section className="detail" aria-busy aria-label="Opening the chat">
+      <div className="thread">
+        <header>
+          <button className="quiet round back" onClick={onClose} aria-label="Back to the list">
+            <Icon name="back" size={22} />
+          </button>
+          {preview ? (
+            <div>
+              <strong>{preview.customer}</strong>
+              <small>
+                {preview.brand} · {LANGUAGE[preview.language]}
+              </small>
+            </div>
+          ) : (
+            <Bones widths={['140px', '90px']} />
+          )}
+        </header>
+        <ol className="log">
+          <li className="bubble mine">
+            <Bones widths={['280px', '320px', '200px']} />
+          </li>
+          <li className="bubble">
+            <Bones widths={['160px']} />
+          </li>
+          <li className="bubble mine">
+            <Bones widths={['240px', '180px']} />
+          </li>
+        </ol>
+      </div>
+    </section>
+  )
+}
+
+function Finish({ reasons, unsent, busy, onFinish, onClose }: { reasons: string[]; unsent: boolean; busy: boolean; onFinish: (reason: string) => void; onClose: () => void }) {
+  const [picked, setPicked] = useState<string | null>(null)
+  return (
+    <Sheet title="How did this case end?" onClose={onClose}>
+      <form
+        className="question reasons"
+        onSubmit={(event) => {
+          event.preventDefault()
+          if (picked) onFinish(picked)
+        }}
+      >
+        {reasons.map((reason) => (
+          <label key={reason} className={picked === reason ? 'on' : ''}>
+            <input type="radio" name="reason" checked={picked === reason} onChange={() => setPicked(reason)} /> {reason}
+          </label>
+        ))}
+        <p>The case closes and leaves your list. The customer gets no message.{unsent && ' Your unsent reply will be deleted.'}</p>
+        <footer>
+          <button type="button" disabled={busy} onClick={onClose}>
+            Cancel
+          </button>
+          <ActionButton className="primary" busy={busy} disabled={!picked}>
+            Finish case
+          </ActionButton>
+        </footer>
+      </form>
+    </Sheet>
+  )
+}
+
+function Change({ from, to }: { from: string; to: string }) {
+  return (
+    <dl className="change">
+      <div>
+        <dt>From</dt>
+        <dd>{from}</dd>
+      </div>
+      <div>
+        <dt>To</dt>
+        <dd>{to}</dd>
+      </div>
+    </dl>
+  )
+}
+
+const place = ({ line1, landmark, city, pincode }: Address) => [line1, landmark, `${city} ${pincode}`].filter(Boolean).join(', ')
 
 function Brief({ data, mine }: { data: ConversationDetail; mine: boolean }) {
   if (data.status !== 'needs_human' && !mine) return null
@@ -258,14 +381,22 @@ function Brief({ data, mine }: { data: ConversationDetail; mine: boolean }) {
   )
 }
 
-function Composer({ data, act, busy, reply, notes, setNotes }: { data: ConversationDetail; act: Act; busy: boolean; reply: React.RefObject<HTMLTextAreaElement | null>; notes: boolean; setNotes: (on: boolean) => void }) {
-  const [draft, setDraft] = useState('')
+function Composer({ data, act, send: post, ask, busy: working, reply, notes, setNotes }: { data: ConversationDetail; act: Act; send: (text: string) => Promise<boolean>; ask: (question: Question) => void; busy: string | null; reply: React.RefObject<HTMLTextAreaElement | null>; notes: boolean; setNotes: (on: boolean) => void }) {
+  const [draft, setText] = useState(drafts.get(data.id) ?? '')
   const [tool, setTool] = useState<Action | null>(null)
-  const first = data.customer.name.split(' ')[0]
+  const busy = working !== null
+  const setDraft = (text: string) => {
+    drafts.set(data.id, text)
+    setText(text)
+  }
+  const first = data.customer.name.split(' ')[0]!
   const suggested = data.replies.find((option) => option.text === draft)
   const send = async (event?: FormEvent) => {
     event?.preventDefault()
-    if (draft.trim() && !busy && (await act('messages', { text: draft.trim() }, ''))) setDraft('')
+    const text = draft.trim()
+    if (!text || busy) return
+    setDraft('')
+    if (!(await post(text))) setDraft(text)
   }
   const save = async (action: Action, body: object, done: string) => {
     if (await act('writes', { action, ...body }, done)) setTool(null)
@@ -280,19 +411,19 @@ function Composer({ data, act, busy, reply, notes, setNotes }: { data: Conversat
           </button>
         ))}
       </div>
-      {tool === 'reattempt' && <Booking data={data} busy={busy} onSave={(body, when) => save('reattempt', body, `Booked for ${when}. The customer has been told.`)} />}
-      {tool === 'address' && <AddressEdit data={data} busy={busy} onSave={(body) => save('address', body, 'New address saved. The customer has been told.')} />}
+      {tool === 'reattempt' && <Booking data={data} first={first} ask={ask} busy={busy} onSave={(body, when) => save('reattempt', body, `Booked for ${when}. ${first} has been told.`)} />}
+      {tool === 'address' && <AddressEdit data={data} first={first} ask={ask} busy={busy} onSave={(body) => save('address', body, `New address saved. ${first} has been told.`)} />}
       {tool === 'payment-mode' && (
         <div className="tool">
           <p>
             {first} gets a link to pay {rupees(data.amount)} online.
           </p>
-          <button className="primary" disabled={busy} onClick={() => save('payment-mode', {}, 'Payment link sent.')}>
+          <ActionButton className="primary" busy={busy} onClick={() => save('payment-mode', {}, `Payment link sent to ${first}.`)}>
             Send the link
-          </button>
+          </ActionButton>
         </div>
       )}
-      {tool === 'rto' && <Return data={data} busy={busy} onSave={(reason) => save('rto', { reason }, 'The order is going back to the brand. The customer has been told.')} />}
+      {tool === 'rto' && <Return data={data} first={first} ask={ask} busy={busy} onSave={(reason) => save('rto', { reason }, `The order is going back to ${data.brand}. ${first} has been told.`)} />}
 
       {!tool && (
         <>
@@ -343,11 +474,34 @@ function Composer({ data, act, busy, reply, notes, setNotes }: { data: Conversat
   )
 }
 
-function Booking({ data, busy, onSave }: { data: ConversationDetail; busy: boolean; onSave: (body: object, when: string) => void }) {
-  const { wanted, bookable } = data
+interface ToolProps {
+  data: ConversationDetail
+  first: string
+  busy: boolean
+  ask: (question: Question) => void
+}
+
+function Booking({ data, first, busy, ask, onSave }: ToolProps & { onSave: (body: object, when: string) => Promise<void> }) {
+  const { wanted, bookable, booked } = data
   const possible = (date: string | null, slot: string | null) => bookable.some((option) => option.date === date && option.slots.includes(slot ?? ''))
   const [pick, setPick] = useState(possible(wanted.date, wanted.slot) ? { date: wanted.date!, slot: wanted.slot! } : null)
   const when = pick && `${day(pick.date)}, ${pick.slot}`
+  const isBooked = (date: string, slot: string) => booked?.date === date && booked.slot === slot
+  const same = pick !== null && isBooked(pick.date, pick.slot)
+  const save = () => {
+    if (!pick || !when) return
+    if (!booked) return void onSave(pick, when)
+    ask({
+      title: 'Change the delivery?',
+      body: (
+        <>
+          <Change from={`${day(booked.date)}, ${booked.slot}`} to={when} />
+          <p>The TMS is updated and {first} is told right away.</p>
+        </>
+      ),
+      action: { label: 'Change delivery', run: () => onSave(pick, when) },
+    })
+  }
   return (
     <div className="tool">
       <table className="grid">
@@ -367,10 +521,11 @@ function Booking({ data, busy, onSave }: { data: ConversationDetail; busy: boole
               <th scope="row">{day(date)}</th>
               {SLOTS.map((slot) => {
                 const on = pick?.date === date && pick.slot === slot
+                const taken = isBooked(date, slot)
                 return (
                   <td key={slot}>
-                    <button className={on ? 'on' : ''} aria-pressed={on} aria-label={`${day(date)}, ${slot}`} disabled={!slots.includes(slot)} onClick={() => setPick({ date, slot })}>
-                      {!slots.includes(slot) ? 'Over' : wanted.date === date && wanted.slot === slot ? 'They asked' : on ? 'Picked' : 'Free'}
+                    <button className={[on && 'on', taken && 'taken'].filter(Boolean).join(' ')} aria-pressed={on} aria-label={`${day(date)}, ${slot}${taken ? ', booked now' : ''}`} disabled={!slots.includes(slot)} onClick={() => setPick({ date, slot })}>
+                      {!slots.includes(slot) ? 'Over' : taken ? 'Booked now' : wanted.date === date && wanted.slot === slot ? 'They asked' : on ? 'Picked' : 'Free'}
                     </button>
                   </td>
                 )
@@ -379,21 +534,33 @@ function Booking({ data, busy, onSave }: { data: ConversationDetail; busy: boole
           ))}
         </tbody>
       </table>
-      <button className="primary" disabled={!pick || busy} onClick={() => pick && onSave(pick, when!)}>
-        {busy ? 'Saving…' : when ? `Book ${when}` : 'Pick a day and time'}
-      </button>
+      <ActionButton className="primary" busy={busy} disabled={!pick || same} onClick={save}>
+        {busy ? 'Saving' : same ? 'Already booked' : when ? `Book ${when}` : 'Pick a day and time'}
+      </ActionButton>
     </div>
   )
 }
 
-function AddressEdit({ data, busy, onSave }: { data: ConversationDetail; busy: boolean; onSave: (body: object) => void }) {
+function AddressEdit({ data, first, busy, ask, onSave }: ToolProps & { onSave: (body: object) => Promise<void> }) {
+  const toast = useToast()
   const address = { ...data.address, ...Object.fromEntries(Object.entries(data.wanted.address ?? {}).filter(([, value]) => value)) }
   return (
     <form
       className="tool fields"
       onSubmit={(event) => {
         event.preventDefault()
-        onSave(Object.fromEntries(new FormData(event.currentTarget)))
+        const next = Object.fromEntries(new FormData(event.currentTarget)) as unknown as Address
+        if (place(next) === place(data.address)) return toast({ text: 'This is already the address in the TMS.' })
+        ask({
+          title: 'Change the address?',
+          body: (
+            <>
+              <Change from={place(data.address)} to={place(next)} />
+              <p>The TMS is updated and {first} is told right away.</p>
+            </>
+          ),
+          action: { label: 'Change address', run: () => onSave(next) },
+        })
       }}
     >
       <label className="full">
@@ -412,34 +579,38 @@ function AddressEdit({ data, busy, onSave }: { data: ConversationDetail; busy: b
         Pincode
         <input name="pincode" defaultValue={address.pincode} required inputMode="numeric" pattern="[1-9][0-9]{5}" title="6 digits" />
       </label>
-      <button className="primary" disabled={busy}>
-        {busy ? 'Saving…' : 'Save address'}
-      </button>
+      <ActionButton className="primary" busy={busy}>
+        {busy ? 'Saving' : 'Save address'}
+      </ActionButton>
     </form>
   )
 }
 
-function Return({ data, busy, onSave }: { data: ConversationDetail; busy: boolean; onSave: (reason: string) => void }) {
+function Return({ data, first, busy, ask, onSave }: ToolProps & { onSave: (reason: string) => Promise<void> }) {
   const [reason, setReason] = useState('')
-  const [sure, setSure] = useState(false)
   return (
     <form
       className="tool fields"
       onSubmit={(event) => {
         event.preventDefault()
-        onSave(reason.trim())
+        ask({
+          title: `Return this order to ${data.brand}?`,
+          body: (
+            <p>
+              The delivery stops and {first} is told right away. You cannot undo a return here.
+            </p>
+          ),
+          action: { label: 'Return the order', danger: true, run: () => onSave(reason.trim()) },
+        })
       }}
     >
       <label className="full">
         Why is it going back?
         <input value={reason} onChange={(event) => setReason(event.target.value)} required minLength={3} maxLength={120} />
       </label>
-      <label className="check full">
-        <input type="checkbox" checked={sure} onChange={(event) => setSure(event.target.checked)} /> The customer does not want this order. You cannot undo a return here.
-      </label>
-      <button className="danger" disabled={busy || !sure || reason.trim().length < 3}>
-        {busy ? 'Saving…' : `Return the order to ${data.brand}`}
-      </button>
+      <ActionButton className="danger full" busy={busy} disabled={reason.trim().length < 3}>
+        {busy ? 'Saving' : `Return the order to ${data.brand}`}
+      </ActionButton>
     </form>
   )
 }
@@ -460,7 +631,7 @@ function Panel({ data, onClose }: { data: ConversationDetail; onClose: () => voi
           {REASON[data.reason_code] ?? data.reason_code}, {ordinal(data.attempt)} attempt, {dayAndTime(data.attempted_at)}
         </Fact>
         <Fact name="Courier’s note">{data.remark}</Fact>
-        <Fact name="Address in the TMS">{[address.line1, address.landmark, `${address.city} ${address.pincode}`].filter(Boolean).join(', ')}</Fact>
+        <Fact name="Address in the TMS">{place(address)}</Fact>
         <Fact name="Phone">{data.customer.phone}</Fact>
         <Fact name="AWB">{data.awb}</Fact>
       </dl>

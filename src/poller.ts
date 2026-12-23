@@ -17,10 +17,16 @@ export interface PollerOptions {
 export class Poller {
   private lastPage = 1
   private busy = false
-  private readEveryPage = false
-  lastSyncAt: string | null = null
+  private caughtUp: boolean
+  lastSyncAt: string | null
+  firstRead: { done: number; total: number } | null = null
+  failing = false
 
-  constructor(private readonly options: PollerOptions) {}
+  constructor(private readonly options: PollerOptions) {
+    const saved = options.db.prepare('SELECT last_sync_at FROM accounts WHERE id = ?').get(options.accountId) as { last_sync_at: string | null } | undefined
+    this.lastSyncAt = saved?.last_sync_at ?? null
+    this.caughtUp = this.lastSyncAt !== null
+  }
 
   async sync(): Promise<number> {
     if (this.busy) return 0
@@ -31,20 +37,33 @@ export class Poller {
       const last = Math.max(1, Math.ceil(result.total / PAGE_SIZE))
       if (last !== this.lastPage) result = await client.listOpenNdrs(last)
       let added = 0
+      const { caughtUp } = this
       for (let page = last; page >= 1; page--) {
         if (page !== last) result = await client.listOpenNdrs(page)
         const fresh = result.data.filter((ndr) => this.options.service.saveShipment(this.options.accountId, ndr)).length
         added += fresh
-        if (this.readEveryPage && fresh === 0) break
+        if (caughtUp && fresh === 0) break
+        if (this.caughtUp && page > 1) this.remember(null)
+        if (!caughtUp) this.firstRead = { done: last - page + 1, total: last }
       }
       this.lastPage = last
-      this.readEveryPage = true
       this.lastSyncAt = this.options.clock.now().toISOString()
+      this.remember(this.lastSyncAt)
+      this.firstRead = null
+      this.failing = false
       if (added > 0) log('ndrs_received', { added })
       return added
+    } catch (error) {
+      this.failing = true
+      throw error
     } finally {
       this.busy = false
     }
+  }
+
+  private remember(syncedAt: string | null) {
+    this.caughtUp = syncedAt !== null
+    this.options.db.prepare('UPDATE accounts SET last_sync_at = ? WHERE id = ?').run(syncedAt, this.options.accountId)
   }
 
   async contactNext(): Promise<boolean> {

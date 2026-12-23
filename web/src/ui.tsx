@@ -1,5 +1,5 @@
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react'
-import { describe, dayAndTime } from './labels'
+import { type ButtonHTMLAttributes, createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { calendarDay, describe, time } from './labels'
 
 const PATHS = {
   box: 'M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8',
@@ -19,6 +19,11 @@ const PATHS = {
   list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
   filter: 'M4 6h16M7 12h10M10 18h4',
   back: 'M15 5l-7 7 7 7',
+  down: 'M6 9l6 6 6-6',
+  next: 'M6 5l9 7-9 7zM19 5v14',
+  sidebar: 'M4 5h16v14H4zM9 5v14',
+  exit: 'M14 4h5v16h-5M10 8l-4 4 4 4M6 12h9',
+  keys: 'M3 7h18v11H3zM7 11h.01M11 11h.01M15 11h.01M8 15h8',
 } as const
 export type IconName = keyof typeof PATHS
 
@@ -33,7 +38,7 @@ export function Sheet({ title, onClose, closeLabel = 'Close', children }: { titl
   useEffect(() => {
     const element = dialog.current
     element?.showModal()
-    element?.querySelector('input')?.focus()
+    element?.querySelector<HTMLElement>('[data-focus], input')?.focus()
     return () => element?.close()
   }, [])
   return (
@@ -51,6 +56,113 @@ export function Sheet({ title, onClose, closeLabel = 'Close', children }: { titl
   )
 }
 
+export function useMedia(query: string) {
+  const media = useMemo(() => matchMedia(query), [query])
+  return useSyncExternalStore(
+    (changed) => {
+      media.addEventListener('change', changed)
+      return () => media.removeEventListener('change', changed)
+    },
+    () => media.matches,
+  )
+}
+
+export const Spinner = () => <span className="spinner" aria-hidden />
+
+export function ActionButton({ busy, disabled, children, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { busy: boolean }) {
+  return (
+    <button {...rest} disabled={disabled || busy} aria-busy={busy}>
+      {busy && <Spinner />}
+      {children}
+    </button>
+  )
+}
+
+export const Bones = ({ widths }: { widths: string[] }) => (
+  <span className="bones" aria-hidden>
+    {widths.map((width, index) => (
+      <i key={index} style={{ width }} />
+    ))}
+  </span>
+)
+
+export interface Question {
+  title: string
+  body: ReactNode
+  action?: { label: string; run: () => unknown; danger?: boolean }
+  choices?: { label: string; note: string; run: () => unknown }[]
+}
+
+export function Ask({ question, onClose }: { question: Question; onClose: () => void }) {
+  const { title, body, action, choices = [] } = question
+  const [busy, setBusy] = useState<string | null>(null)
+  const run = async (label: string, work: () => unknown) => {
+    setBusy(label)
+    await work()
+    onClose()
+  }
+  return (
+    <Sheet title={title} onClose={onClose}>
+      <div className="question">
+        {body}
+        {choices.map((choice) => (
+          <ActionButton key={choice.label} className="choice" busy={busy === choice.label} disabled={busy !== null} onClick={() => run(choice.label, choice.run)}>
+            <span>
+              <strong>{choice.label}</strong>
+              <small>{choice.note}</small>
+            </span>
+          </ActionButton>
+        ))}
+        <footer>
+          <button data-focus={action && !action.danger ? undefined : true} disabled={busy !== null} onClick={onClose}>
+            Cancel
+          </button>
+          {action && (
+            <ActionButton className={action.danger ? 'danger' : 'primary'} data-focus={action.danger ? undefined : true} busy={busy === action.label} onClick={() => run(action.label, action.run)}>
+              {action.label}
+            </ActionButton>
+          )}
+        </footer>
+      </div>
+    </Sheet>
+  )
+}
+
+export function Menu({ label, trigger, children }: { label: string; trigger: ReactNode; children: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const outside = (event: PointerEvent) => !box.current?.contains(event.target as Node) && setOpen(false)
+    const escape = (event: KeyboardEvent) => event.key === 'Escape' && setOpen(false)
+    addEventListener('pointerdown', outside)
+    addEventListener('keydown', escape)
+    return () => {
+      removeEventListener('pointerdown', outside)
+      removeEventListener('keydown', escape)
+    }
+  }, [open])
+  return (
+    <div className="menu" ref={box}>
+      <button className="quiet" aria-label={label} aria-expanded={open} onClick={() => setOpen(!open)}>
+        {trigger}
+      </button>
+      {open && (
+        <div className="menu-items" onClick={(event) => (event.target as HTMLElement).closest('button') && setOpen(false)}>
+          {children}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export const Ring = ({ done, total }: { done: number; total: number }) => (
+  <svg className="ring" viewBox="0 0 20 20" width={16} height={16} aria-hidden>
+    <circle cx="10" cy="10" r="8" />
+    <circle cx="10" cy="10" r="8" pathLength={100} strokeDasharray={`${(done / total) * 100} 100`} />
+  </svg>
+)
+
 export interface TimelineItem {
   id: number
   at: string
@@ -63,13 +175,15 @@ export function Timeline({ events }: { events: TimelineItem[] }) {
   const steps = events.filter((event, index) => event.type !== 'customer_message' || events[index + 1]?.type !== 'understood')
   return (
     <ol className="timeline">
-      {steps.map((event) => {
+      {steps.map((event, index) => {
         const { title, note, tone } = describe(event)
+        const date = calendarDay(event.at)
         return (
           <li key={event.id} className={tone}>
+            {(index === 0 || date !== calendarDay(steps[index - 1]!.at)) && <h3>{date}</h3>}
             <span>{title}</span>
+            <time>{time(event.at)}</time>
             {note && <small>{note}</small>}
-            <time>{dayAndTime(event.at)}</time>
           </li>
         )
       })}
@@ -84,7 +198,7 @@ export function useKeys(keys: Record<string, () => void>) {
   latest.current = keys
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.metaKey || event.ctrlKey || event.altKey || typing(event.target)) return
+      if (event.metaKey || event.ctrlKey || event.altKey || typing(event.target) || document.querySelector('dialog[open]')) return
       const run = latest.current[event.key]
       if (!run) return
       event.preventDefault()
@@ -118,6 +232,7 @@ export function Toasts({ children }: { children: ReactNode }) {
       <div className="toasts" role="status">
         {toast && (
           <div className={`toast ${toast.tone ?? 'good'}`}>
+            <Icon name={toast.tone === 'bad' ? 'cross' : 'check'} />
             <span>{toast.text}</span>
             {toast.action && (
               <button

@@ -110,7 +110,12 @@ export function openDb(path: string): Db {
       error TEXT
     );
   `)
-  const columns = db.pragma('table_info(messages)') as { name: string }[]
-  if (!columns.some((column) => column.name === 'gloss')) db.exec('ALTER TABLE messages ADD COLUMN gloss TEXT')
+  addColumn(db, 'messages', 'gloss')
+  addColumn(db, 'accounts', 'last_sync_at')
   return db
+}
+
+function addColumn(db: Db, table: string, name: string) {
+  const columns = db.pragma(`table_info(${table})`) as { name: string }[]
+  if (!columns.some((column) => column.name === name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} TEXT`)
 }

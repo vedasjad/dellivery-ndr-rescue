@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { api } from './api'
-import { Icon, type IconName } from './ui'
+import { ActionButton, Icon, type IconName } from './ui'
 
 const LANGUAGES = { en: 'English', hi: 'हिन्दी', ta: 'தமிழ்' }
 const SITUATIONS: { key: string; title: string; note: string; icon: IconName }[] = [
@@ -22,17 +22,22 @@ export function Home() {
   const [reason, setReason] = useState('CUSTOMER_NOT_REACHABLE')
   const [language, setLanguage] = useState('en')
   const [busy, setBusy] = useState(false)
+  const [slow, setSlow] = useState(false)
   const [error, setError] = useState('')
 
   const start = async () => {
     setBusy(true)
     setError('')
+    const timer = setTimeout(() => setSlow(true), 2500)
     try {
       const { token } = await api<{ token: string }>('/api/try', { reason, language })
       location.href = `/c/${token}`
     } catch (problem) {
       setError((problem as Error).message)
       setBusy(false)
+    } finally {
+      clearTimeout(timer)
+      setSlow(false)
     }
   }
 
@@ -74,10 +79,15 @@ export function Home() {
               ))}
             </div>
           </fieldset>
-          <button className="primary big" onClick={start} disabled={busy}>
-            {busy ? 'Opening the chat…' : 'Open the chat'}
-          </button>
+          <ActionButton className="primary big" onClick={start} busy={busy}>
+            {busy ? 'Opening the chat' : 'Open the chat'}
+          </ActionButton>
         </div>
+        {slow && (
+          <p className="hint" role="status">
+            Getting an order from the TMS. This can take a few seconds.
+          </p>
+        )}
         {error && (
           <p className="error" role="alert">
             {error}

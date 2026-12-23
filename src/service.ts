@@ -212,6 +212,7 @@ export class Service {
       })
       this.event(row.account_id, row.awb, row.id, 'understood', 'agent', { intents: [...heard.intents], date: heard.date, slot: heard.slot, by: heard.source, message })
       await this.carryOut(row, ndr, decision, 'agent')
+      if (row.status === 'needs_human' && decision.status === 'active') Object.assign(decision, { status: 'needs_human', reason: row.status_reason })
       this.saveDecision(row, decision, language)
       const reply = this.speak(row.id, 'agent', decision.say, language, ndr)
       return reply ? [reply] : []
@@ -460,17 +461,25 @@ export class Service {
     }
   }
 
-  takeOver(id: string, user: string) {
+  takeOver(id: string, user: string, from = 'agent') {
     const row = this.conversation(id)
+    if (row.handled_by === user) return
+    if (row.handled_by !== 'agent' && row.handled_by !== from) throw new NotAllowed(`${row.handled_by} is already handling this chat.`)
     this.db.prepare('UPDATE conversations SET handled_by = ? WHERE id = ?').run(user, id)
     this.event(row.account_id, row.awb, id, 'taken_over', user, {})
   }
 
-  release(id: string, user: string) {
+  release(id: string, user: string, to: 'agent' | 'queue' = 'agent') {
     const row = this.conversation(id)
+    if (row.handled_by !== user) throw new NotAllowed('You are not handling this chat.')
     this.db.prepare(`UPDATE conversations SET handled_by = 'agent' WHERE id = ?`).run(id)
-    if (row.status === 'needs_human') this.setStatus(row, row.resolved_at ? 'resolved' : 'active', null)
-    this.event(row.account_id, row.awb, id, 'released', user, {})
+    if (row.status === 'needs_human' && to === 'agent') this.setStatus(row, row.resolved_at ? 'resolved' : 'active', null)
+    this.event(row.account_id, row.awb, id, 'released', user, { to: row.status === 'needs_human' ? to : 'agent' })
+  }
+
+  heldBy(user: string): string[] {
+    const rows = this.db.prepare(`SELECT id FROM conversations WHERE handled_by = ? AND status NOT IN ('closed', 'opted_out')`).all(user) as { id: string }[]
+    return rows.map((row) => row.id)
   }
 
   humanMessage(id: string, user: string, text: string) {

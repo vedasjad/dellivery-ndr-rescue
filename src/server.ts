@@ -47,7 +47,7 @@ const app = buildApp({
   liveAccountId,
   users,
   cookieSecret: config.COOKIE_SECRET,
-  status: () => ({ polling: poller !== null, lastSyncAt: poller?.lastSyncAt ?? null, simulated: config.SIMULATE_CUSTOMERS, models: providers.map((p) => p.model) }),
+  status: () => ({ polling: poller !== null, lastSyncAt: poller?.lastSyncAt ?? null, firstRead: poller?.firstRead ?? null, syncFailing: poller?.failing ?? false, quietUntil: service.isQuiet() ? config.QUIET_UNTIL_HOUR : null, simulated: config.SIMULATE_CUSTOMERS, models: providers.map((p) => p.model) }),
   onWebhook: () => void run('webhook_sync', async () => void (await poller?.sync())),
 })
 

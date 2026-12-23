@@ -78,6 +78,7 @@ export const dayAndTime = (iso: string) =>
   new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: IST })
 export const day = (date: string) => new Date(`${date}T00:00:00Z`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
 export const calendarDay = (iso: string, locale = 'en-IN') => new Date(iso).toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long', timeZone: IST })
+export const clockHour = (hour: number) => `${hour % 12 || 12} ${hour < 12 ? 'am' : 'pm'}`
 export const minutesSince = (iso: string) => Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 60_000))
 export function ago(iso: string) {
   const minutes = Math.floor((Date.now() - Date.parse(iso)) / 60_000)
@@ -130,7 +131,7 @@ export function describe({ type, actor, detail }: TimelineEvent): { title: strin
     case 'taken_over':
       return { title: `${actor} took over` }
     case 'released':
-      return { title: `${actor} gave it back to the agent` }
+      return { title: detail.to === 'queue' ? `${actor} put it back in the queue` : `${actor} gave it back to the agent` }
     case 'human_message':
       return { title: `${actor} wrote to the customer` }
     case 'opted_out':

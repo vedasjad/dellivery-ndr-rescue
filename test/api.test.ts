@@ -135,6 +135,39 @@ describe('ops console', () => {
     expect(await counts()).toMatchObject({ mine: 0, done: 1 })
   })
 
+  it('asks before one person takes a chat from another', async () => {
+    const headers = await signIn()
+    const { id } = await world.begin()
+    world.service.takeOver(id, 'ops')
+    const refused = await post(`/api/console/conversations/${id}/take-over`, {}, headers)
+    expect(refused.statusCode).toBe(409)
+    expect(refused.json().error.message).toContain('ops')
+    expect((await post(`/api/console/conversations/${id}/release`, {}, headers)).statusCode).toBe(409)
+    expect((await post(`/api/console/conversations/${id}/take-over`, { from: 'ops' }, headers)).statusCode).toBe(200)
+    expect(world.service.conversation(id).handled_by).toBe('ritu')
+  })
+
+  it('puts unsolved cases back in the queue with their old waiting time', async () => {
+    const headers = await signIn()
+    const { id } = await world.begin('live')
+    await world.say(id, 'I want to talk to a person')
+    const waiting = async () => (await world.app.inject({ url: '/api/console/conversations?queue=waiting', headers })).json()
+    const since = (await waiting()).rows[0].waiting_since
+    world.clock.advance(10 * 60_000)
+    await post('/api/console/next', {}, headers)
+    expect((await world.app.inject({ url: '/api/console/me', headers })).json().holding).toBe(1)
+    expect((await post('/api/console/release-all', {}, headers)).json()).toEqual({ released: 1 })
+    expect((await waiting()).rows).toMatchObject([{ id, status: 'needs_human', handled_by: 'agent', waiting_since: since }])
+  })
+
+  it('keeps a customer in the queue while they wait, until the agent solves it', async () => {
+    const { id } = await world.begin('live')
+    await world.say(id, 'I want to talk to a person', 'hello?')
+    expect(world.service.conversation(id)).toMatchObject({ status: 'needs_human', status_reason: 'Customer asked for a person' })
+    await world.say(id, 'ok just come tomorrow morning', 'yes')
+    expect(world.service.conversation(id).status).toBe('resolved')
+  })
+
   it('shows the desk an English version of what the customer reads', async () => {
     await world.close()
     world = await makeWorld({ ndrs: [makeNdr({ customer: { name: 'Kavya Sharma', phone: '9167021521', preferred_language: 'ta' } })] })
@@ -219,6 +252,42 @@ describe('poller', () => {
     await p.sync()
     expect(stored()).toBe(before + 3)
     expect(pages).toBeLessThanOrEqual(2)
+  })
+
+  it('does not read everything again after a restart', async () => {
+    for (const ndr of many(1, 210)) world.tms.addNdr(world.key, ndr)
+    const first = poller()
+    const seen: unknown[] = []
+    const client = world.service.client(world.accountId)
+    const original = client.listOpenNdrs.bind(client)
+    client.listOpenNdrs = (...args) => (seen.push(first.firstRead), original(...args))
+    await first.sync()
+    expect(seen.at(-1)).toEqual({ done: 4, total: 5 })
+    expect(first.firstRead).toBeNull()
+    seen.length = 0
+    const second = poller()
+    expect(second.lastSyncAt).toBe(first.lastSyncAt)
+    await second.sync()
+    expect(seen.length).toBeLessThanOrEqual(2)
+  })
+
+  it('goes back for pages it missed when a later sync breaks off', async () => {
+    for (const ndr of many(1, 60)) world.tms.addNdr(world.key, ndr)
+    await poller().sync()
+    for (const ndr of many(300, 120)) world.tms.addNdr(world.key, ndr)
+    const client = world.service.client(world.accountId)
+    const original = client.listOpenNdrs.bind(client)
+    let calls = 0
+    client.listOpenNdrs = async (...args) => {
+      if (++calls === 3) throw new TmsUnavailable('down')
+      return original(...args)
+    }
+    const p = poller()
+    await expect(p.sync()).rejects.toThrow()
+    expect(p.failing).toBe(true)
+    client.listOpenNdrs = original
+    await poller().sync()
+    expect(stored()).toBe(181)
   })
 
   it('goes back for pages it missed when the first sync breaks off', async () => {
