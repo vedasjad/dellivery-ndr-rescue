@@ -27,9 +27,11 @@ const service = new Service({
   handOffAfterMs: config.HANDOFF_AFTER_MINUTES * 60_000,
   inrPerUsd: config.INR_PER_USD,
   quietHours: { from: config.QUIET_FROM_HOUR, until: config.QUIET_UNTIL_HOUR },
+  secret: config.COOKIE_SECRET,
 })
+if (!config.COOKIE_SECRET) log('tms_keys_not_encrypted', { reason: 'COOKIE_SECRET is not set' })
 
-const liveAccountId = config.POLL_TMS ? await liveAccount(db) : null
+const liveAccountId = config.POLL_TMS ? await service.locks.run('live_account', () => liveAccount(db)) : null
 const poller = liveAccountId
   ? new Poller({ service, db, clock: systemClock, accountId: liveAccountId, simulated: config.SIMULATE_CUSTOMERS })
   : null
@@ -70,7 +72,8 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
     closing = true
     log('stopping', { signal })
     await app.close()
-    await Promise.race([service.idle(), new Promise((resolve) => setTimeout(resolve, 20_000))])
+    await Promise.race([service.locks.idle(), new Promise((resolve) => setTimeout(resolve, 20_000))])
+    service.locks.close()
     db.close()
     process.exit(0)
   })
@@ -78,8 +81,10 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
 
 async function liveAccount(db: Db): Promise<string> {
   if (config.TMS_API_KEY) return service.account(config.TMS_API_KEY, 'live')
-  const saved = db.prepare(`SELECT id FROM accounts WHERE kind = 'live' ORDER BY created_at LIMIT 1`).get() as { id: string } | undefined
-  if (saved) return saved.id
+  const saved = db.prepare(`SELECT id FROM accounts WHERE kind = 'live' ORDER BY created_at`).all() as { id: string }[]
+  const usable = saved.find(({ id }) => service.canUse(id))
+  if (usable) return usable.id
+  if (saved.length > 0) log('tms_key_unreadable', { reason: 'COOKIE_SECRET changed. Starting with a new sandbox account' })
   const response = await fetch(`${config.TMS_BASE_URL}/v1/sandbox/tenants`, { method: 'POST' })
   if (!response.ok) throw new Error(`Could not create a TMS sandbox account: HTTP ${response.status}`)
   const { api_key } = (await response.json()) as { api_key: string }
@@ -98,7 +103,7 @@ async function run(name: string, work: () => Promise<void>) {
 function every(ms: number, name: string, work: () => Promise<void>) {
   let busy = false
   setInterval(async () => {
-    if (busy) return
+    if (busy || !service.locks.take('jobs')) return
     busy = true
     await run(name, work)
     busy = false

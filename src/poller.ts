@@ -17,19 +17,23 @@ export interface PollerOptions {
 export class Poller {
   private lastPage = 1
   private busy = false
-  private caughtUp: boolean
-  lastSyncAt: string | null
   firstRead: { done: number; total: number } | null = null
   failing = false
 
-  constructor(private readonly options: PollerOptions) {
-    const saved = options.db.prepare('SELECT last_sync_at FROM accounts WHERE id = ?').get(options.accountId) as { last_sync_at: string | null } | undefined
-    this.lastSyncAt = saved?.last_sync_at ?? null
-    this.caughtUp = this.lastSyncAt !== null
+  constructor(private readonly options: PollerOptions) {}
+
+  get lastSyncAt(): string | null {
+    const { last_sync_at } = this.options.db.prepare('SELECT last_sync_at FROM accounts WHERE id = ?').get(this.options.accountId) as { last_sync_at: string | null }
+    return last_sync_at
   }
 
   async sync(): Promise<number> {
-    if (this.busy) return 0
+    const { locks } = this.options.service
+    const key = `sync:${this.options.accountId}`
+    return this.busy || locks.isBusy(key) ? 0 : locks.run(key, () => this.readNew())
+  }
+
+  private async readNew(): Promise<number> {
     this.busy = true
     try {
       const client = this.options.service.client(this.options.accountId)
@@ -37,18 +41,21 @@ export class Poller {
       const last = Math.max(1, Math.ceil(result.total / PAGE_SIZE))
       if (last !== this.lastPage) result = await client.listOpenNdrs(last)
       let added = 0
-      const { caughtUp } = this
+      let caughtUp = this.lastSyncAt !== null
+      const wasCaughtUp = caughtUp
       for (let page = last; page >= 1; page--) {
         if (page !== last) result = await client.listOpenNdrs(page)
         const fresh = result.data.filter((ndr) => this.options.service.saveShipment(this.options.accountId, ndr)).length
         added += fresh
-        if (caughtUp && fresh === 0) break
-        if (this.caughtUp && page > 1) this.remember(null)
-        if (!caughtUp) this.firstRead = { done: last - page + 1, total: last }
+        if (wasCaughtUp && fresh === 0) break
+        if (caughtUp && page > 1) {
+          this.remember(null)
+          caughtUp = false
+        }
+        if (!wasCaughtUp) this.firstRead = { done: last - page + 1, total: last }
       }
       this.lastPage = last
-      this.lastSyncAt = this.options.clock.now().toISOString()
-      this.remember(this.lastSyncAt)
+      this.remember(this.options.clock.now().toISOString())
       this.firstRead = null
       this.failing = false
       if (added > 0) log('ndrs_received', { added })
@@ -62,7 +69,6 @@ export class Poller {
   }
 
   private remember(syncedAt: string | null) {
-    this.caughtUp = syncedAt !== null
     this.options.db.prepare('UPDATE accounts SET last_sync_at = ? WHERE id = ?').run(syncedAt, this.options.accountId)
   }
 

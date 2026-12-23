@@ -4,6 +4,7 @@ import type { Service } from '../service'
 
 const StartBody = z.object({ awb: z.string().min(1), tms_api_key: z.string().min(1) })
 const MessageBody = z.object({ text: z.string() })
+const MessageKey = z.string().min(1).max(200).optional()
 
 const toMessages = (texts: string[]) => texts.map((text) => ({ text }))
 
@@ -16,6 +17,7 @@ export function evalRoutes(app: FastifyInstance, service: Service) {
 
   app.post<{ Params: { id: string } }>('/api/eval/conversations/:id/messages', async (request) => {
     const { text } = MessageBody.parse(request.body)
-    return { messages: toMessages(await service.receive(request.params.id, text)) }
+    const key = MessageKey.parse(request.headers['idempotency-key'])
+    return { messages: toMessages(await service.receive(request.params.id, text, key)) }
   })
 }

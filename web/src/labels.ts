@@ -119,6 +119,8 @@ export function describe({ type, actor, detail }: TimelineEvent): { title: strin
       return { title: `Sending ${what} to the TMS`, note: slot }
     case 'tms_retry':
       return { title: `TMS did not answer (${detail.reason}), trying again`, note: `${what}, same idempotency key`, tone: 'wait' }
+    case 'write_corrected':
+      return { title: `An older ${what} had replaced the newest one. Saved the newest again`, note: slot, tone: 'wait' }
     case 'write_confirmed':
       return { title: `TMS confirmed the ${what}`, note: [slot, detail.note].filter(Boolean).join(' · '), tone: 'good' }
     case 'write_pending':

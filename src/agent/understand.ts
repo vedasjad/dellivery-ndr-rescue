@@ -3,6 +3,7 @@ import { correctLine1, namesAUnit, parseMessage } from './address'
 import { istDate } from './dates'
 import { detectLanguage, normalize } from './language'
 import type { LlmCallRecord, LlmReader } from './llm'
+import { hidePlaces } from './places'
 import { type AgentState, isAwaitingAddress } from './policy'
 import { asksToStopMessages, explainsEveryWord, onlyStopsTheRider, readWithRules } from './rules'
 import type { Understanding } from './understanding'
@@ -53,7 +54,8 @@ export async function understand(raw: string, context: UnderstandContext): Promi
     return withAddress(rules, 'rules')
   }
 
-  const reading = await context.reader.read(parsed.masked, ASKED[state.awaiting], now, context.record)
+  const masked = hidePlaces(parsed.masked, [ndr.address.line1, ndr.address.landmark, state.draft.address?.line1, state.draft.address?.landmark])
+  const reading = await context.reader.read(masked, ASKED[state.awaiting], now, context.record)
   if (!reading) return withAddress(rules, 'rules')
   const namedOnlyASlot = rules.slot !== null && rules.date === null
   if (namedOnlyASlot && reading.date === istDate(now)) reading.date = null

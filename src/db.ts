@@ -4,9 +4,28 @@ export type Db = Database.Database
 
 export function openDb(path: string): Db {
   const db = new Database(path)
-  db.pragma('journal_mode = WAL')
+  useWal(db)
   db.pragma('synchronous = FULL')
   db.pragma('foreign_keys = ON')
+  db.pragma('secure_delete = ON')
+  db.transaction(() => migrate(db)).immediate()
+  return db
+}
+
+function useWal(db: Db) {
+  const until = Date.now() + 5_000
+  for (;;) {
+    try {
+      db.pragma('journal_mode = WAL')
+      return
+    } catch (error) {
+      if ((error as { code?: string }).code !== 'SQLITE_BUSY' || Date.now() > until) throw error
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20)
+    }
+  }
+}
+
+function migrate(db: Db) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS accounts (
       id TEXT PRIMARY KEY,
@@ -97,6 +116,16 @@ export function openDb(path: string): Db {
       serviceable INTEGER NOT NULL,
       checked_at TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS locks (
+      key TEXT PRIMARY KEY,
+      owner TEXT NOT NULL,
+      expires_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS tms_calls (
+      account_id TEXT NOT NULL,
+      at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS tms_calls_by_account ON tms_calls(account_id, at);
     CREATE TABLE IF NOT EXISTS llm_calls (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       conversation_id TEXT,
@@ -115,10 +144,17 @@ export function openDb(path: string): Db {
   addColumn(db, 'accounts', 'last_sync_at')
   addColumn(db, 'messages', 'client_id')
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS messages_by_client_id ON messages(conversation_id, client_id)')
-  return db
+  addColumn(db, 'messages', 'tries', 'INTEGER')
+  addColumn(db, 'messages', 'reply_id', 'INTEGER')
+  if (addColumn(db, 'messages', 'handled_at')) db.exec(`UPDATE messages SET handled_at = at WHERE author = 'customer'`)
+  db.exec(`CREATE INDEX IF NOT EXISTS unhandled_messages ON messages(conversation_id, id) WHERE author = 'customer' AND handled_at IS NULL`)
+  addColumn(db, 'accounts', 'blocked_until', 'INTEGER')
+  addColumn(db, 'writes', 'check_at')
 }
 
-function addColumn(db: Db, table: string, name: string) {
+function addColumn(db: Db, table: string, name: string, type = 'TEXT'): boolean {
   const columns = db.pragma(`table_info(${table})`) as { name: string }[]
-  if (!columns.some((column) => column.name === name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} TEXT`)
+  if (columns.some((column) => column.name === name)) return false
+  db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`)
+  return true
 }

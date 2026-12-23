@@ -1,3 +1,5 @@
+import { type CallWindow, MemoryWindow } from './window'
+
 export type Priority = 'high' | 'low'
 
 interface Waiter {
@@ -10,8 +12,6 @@ interface Waiter {
 export class LimiterTimeout extends Error {}
 
 export class RateLimiter {
-  private hits: number[] = []
-  private blockedUntil = 0
   private queue: Waiter[] = []
   private timer: NodeJS.Timeout | null = null
 
@@ -19,6 +19,7 @@ export class RateLimiter {
     private readonly limit = 28,
     private readonly windowMs = 60_000,
     private readonly reservedForHigh = 10,
+    private readonly window: CallWindow = new MemoryWindow(),
   ) {}
 
   acquire(priority: Priority, deadline = Number.POSITIVE_INFINITY): Promise<void> {
@@ -36,16 +37,17 @@ export class RateLimiter {
   }
 
   pause(ms: number) {
-    this.blockedUntil = Math.max(this.blockedUntil, Date.now() + ms)
+    this.window.block(Date.now() + ms)
     this.drain()
   }
 
   private waitFor(priority: Priority, now: number): number {
-    if (now < this.blockedUntil) return this.blockedUntil - now
-    this.hits = this.hits.filter((at) => now - at < this.windowMs)
+    const blockedUntil = this.window.blockedUntil()
+    if (now < blockedUntil) return blockedUntil - now
+    const hits = this.window.recent(now - this.windowMs)
     const cap = priority === 'high' ? this.limit : Math.max(1, this.limit - this.reservedForHigh)
-    if (this.hits.length < cap) return 0
-    const freesUp = this.hits[this.hits.length - cap]!
+    if (hits.length < cap) return 0
+    const freesUp = hits[hits.length - cap]!
     return freesUp + this.windowMs - now
   }
 
@@ -59,14 +61,17 @@ export class RateLimiter {
       return false
     })
     while (this.queue.length > 0) {
-      const wait = this.waitFor(this.queue[0]!.priority, now)
+      const wait = this.window.atomically(() => {
+        const ms = this.waitFor(this.queue[0]!.priority, now)
+        if (ms <= 0) this.window.add(now)
+        return ms
+      })
       if (wait > 0) {
         const soonestDeadline = Math.min(...this.queue.map((w) => w.deadline)) - now
         this.timer = setTimeout(() => this.drain(), Math.max(5, Math.min(wait, soonestDeadline) + 1))
         this.timer.unref?.()
         return
       }
-      this.hits.push(now)
       this.queue.shift()!.resolve()
     }
   }

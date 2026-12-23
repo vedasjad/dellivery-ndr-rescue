@@ -30,7 +30,11 @@ export interface WriteRow {
   response: string | null
   created_at: string
   settled_at: string | null
+  check_at: string | null
 }
+
+const CHECK_AFTER_MS = 2 * 60_000
+const REPLACED_IS_RISKY_MS = 10 * 60_000
 
 export class WriteBack {
   constructor(
@@ -39,7 +43,18 @@ export class WriteBack {
     private readonly clientFor: (accountId: string) => TmsClient,
   ) {}
 
+  queue(target: WriteTarget, request: WriteRequest, actor: string) {
+    const known = this.db
+      .prepare(`SELECT 1 FROM writes WHERE account_id = ? AND awb = ? AND action = ? AND status IN ('pending', 'confirmed')`)
+      .get(target.accountId, target.awb, request.action)
+    if (!known) this.enqueue(target, request, actor)
+  }
+
   async execute(target: WriteTarget, request: WriteRequest, actor: string): Promise<WriteOutcome> {
+    if (request.action === 'opt-out' && this.isWaiting(target.accountId, target.awb)) {
+      this.queue(target, request, actor)
+      return { status: 'pending' }
+    }
     const latest = this.latest(target, request.action)
     const sameAction = latest?.action === request.action
     if (latest?.status === 'confirmed' && sameAction && samePayload(request.action, JSON.parse(latest.payload), request.payload)) {
@@ -53,7 +68,42 @@ export class WriteBack {
 
   async resume(id: number): Promise<WriteOutcome | null> {
     const row = this.db.prepare(`SELECT * FROM writes WHERE id = ? AND status = 'pending'`).get(id) as WriteRow | undefined
-    return row ? this.send(row) : null
+    return row && !this.isWaiting(row.account_id, row.awb, row.id) ? this.send(row) : null
+  }
+
+  private isWaiting(accountId: string, awb: string, before = Number.MAX_SAFE_INTEGER) {
+    return this.db.prepare(`SELECT 1 FROM writes WHERE account_id = ? AND awb = ? AND status = 'pending' AND id < ?`).get(accountId, awb, before) !== undefined
+  }
+
+  dueChecks(): WriteRow[] {
+    return this.db.prepare('SELECT * FROM writes WHERE check_at <= ? ORDER BY id').all(this.clock.now().toISOString()) as WriteRow[]
+  }
+
+  async recheck(row: WriteRow): Promise<WriteOutcome | null> {
+    const done = () => this.db.prepare('UPDATE writes SET check_at = NULL WHERE id = ?').run(row.id)
+    const target = { conversationId: row.conversation_id, accountId: row.account_id, awb: row.awb }
+    if (this.latest(target, row.action)?.id !== row.id) {
+      done()
+      return null
+    }
+    let shipment: TmsShipment
+    try {
+      shipment = await this.clientFor(row.account_id).getShipment(row.awb, 'low')
+    } catch (error) {
+      if (error instanceof TmsUnavailable) return null
+      done()
+      throw error
+    }
+    done()
+    if (holds(row, shipment) || !this.replaced(row).some((old) => holds(old, shipment))) return null
+    return this.send(this.enqueue(target, { action: row.action, payload: JSON.parse(row.payload) } as WriteRequest, 'system'))
+  }
+
+  private replaced(row: WriteRow): WriteRow[] {
+    const since = new Date(this.clock.now().getTime() - REPLACED_IS_RISKY_MS).toISOString()
+    return this.db
+      .prepare(`SELECT * FROM writes WHERE account_id = ? AND awb = ? AND status = 'replaced' AND attempts > 0 AND settled_at >= ? AND action IN (?, ?)`)
+      .all(row.account_id, row.awb, since, ...groupOf(row.action)) as WriteRow[]
   }
 
   pending(): WriteRow[] {
@@ -72,6 +122,9 @@ export class WriteBack {
         return { status: 'rejected', code: 'RESPONSE_MISMATCH', message }
       }
       this.settle(row.id, 'confirmed', null, shipment)
+      if (this.replaced(row).length > 0) {
+        this.db.prepare('UPDATE writes SET check_at = ? WHERE id = ?').run(new Date(this.clock.now().getTime() + CHECK_AFTER_MS).toISOString(), row.id)
+      }
       return { status: 'confirmed', shipment, replayed: false }
     } catch (error) {
       if (error instanceof TmsRejected) {
@@ -103,10 +156,9 @@ export class WriteBack {
   }
 
   private latest(target: WriteTarget, action: WriteAction): WriteRow | undefined {
-    const group = action === 'reattempt' || action === 'rto' ? ['reattempt', 'rto'] : [action, action]
     return this.db
       .prepare(`SELECT * FROM writes WHERE account_id = ? AND awb = ? AND action IN (?, ?) AND status IN ('pending', 'confirmed') ORDER BY id DESC LIMIT 1`)
-      .get(target.accountId, target.awb, ...group) as WriteRow | undefined
+      .get(target.accountId, target.awb, ...groupOf(action)) as WriteRow | undefined
   }
 
   private enqueue(target: WriteTarget, request: WriteRequest, actor: string, replaces?: WriteRow): WriteRow {
@@ -134,6 +186,8 @@ export class WriteBack {
   }
 }
 
+const groupOf = (action: WriteAction): [WriteAction, WriteAction] => (action === 'reattempt' || action === 'rto' ? ['reattempt', 'rto'] : [action, action])
+
 const COMPARED: Record<WriteAction, string[]> = {
   reattempt: ['date', 'slot'],
   address: ['line1', 'landmark', 'city', 'pincode'],
@@ -144,6 +198,13 @@ const COMPARED: Record<WriteAction, string[]> = {
 
 const samePayload = (action: WriteAction, a: Record<string, unknown>, b: Record<string, unknown>) =>
   COMPARED[action].every((field) => (a[field] ?? '') === (b[field] ?? ''))
+
+function holds(row: WriteRow, shipment: TmsShipment): boolean {
+  const payload = JSON.parse(row.payload)
+  if (row.action === 'reattempt' && shipment.status !== 'REATTEMPT_SCHEDULED') return false
+  if (row.action === 'address' && (shipment.address?.landmark ?? '') !== (payload.landmark ?? '')) return false
+  return matches(row, payload, shipment)
+}
 
 function matches(row: WriteRow, payload: Record<string, unknown>, shipment: TmsShipment): boolean {
   if (shipment.awb !== row.awb) return false

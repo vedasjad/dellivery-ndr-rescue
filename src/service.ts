@@ -12,8 +12,12 @@ import { DESK_REPLIES } from './brief'
 import { allowedLanguage, brandConfig } from './brands'
 import type { Clock } from './clock'
 import type { Db } from './db'
+import { Locks } from './locks'
 import { log } from './log'
+import { Seal } from './seal'
 import { TmsClient, type TmsOptions, TmsUnavailable } from './tms/client'
+import { RateLimiter } from './tms/limiter'
+import { SharedWindow } from './tms/window'
 import { WriteBack, type WriteRow } from './tms/writeback'
 import type { Lang, NdrEvent, Slot, TmsShipment, WriteRequest } from './types'
 
@@ -54,12 +58,15 @@ export interface ServiceOptions {
   handOffAfterMs: number
   inrPerUsd: number
   quietHours?: { from: number; until: number }
+  secret?: string
 }
 
 interface CustomerMessage {
   id: number
   text: string
   at: string
+  tries: number | null
+  handled_at: string | null
 }
 
 export class NotFound extends Error {}
@@ -79,18 +86,22 @@ const STALE_AFTER_MS = 10 * 60_000
 const UNANSWERED_AFTER_MS = 60_000
 const TELL_DESK_AFTER_MS = 30 * 60_000
 const LONGEST_READ = 2_000
+const MAX_TRIES = 2
 const SAVE_IS_LATE = 'The TMS has not answered for 30 minutes. The write is still being retried'
 const PINCODE_CACHE_MS = 24 * 60 * 60_000
 export const QUIET_HOURS = { from: 21, until: 8 }
 
 export class Service {
   readonly writeBack: WriteBack
+  readonly locks: Locks
+  private readonly seal: Seal
   private readonly clients = new Map<string, TmsClient>()
-  private readonly locks = new Map<string, Promise<unknown>>()
-  private readonly stopping = new Set<string>()
 
   constructor(private readonly options: ServiceOptions) {
+    this.locks = new Locks(options.db)
+    this.seal = new Seal(options.secret)
     this.writeBack = new WriteBack(options.db, options.clock, (id) => this.client(id))
+    this.closeOpenKeys()
   }
 
   private get db() {
@@ -104,19 +115,34 @@ export class Service {
   account(apiKey: string, kind: 'live' | 'eval'): string {
     const id = createHash('sha256').update(apiKey).digest('hex').slice(0, 16)
     this.db
-      .prepare('INSERT INTO accounts (id, api_key, kind, created_at) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO NOTHING')
-      .run(id, apiKey, kind, this.now().toISOString())
+      .prepare('INSERT INTO accounts (id, api_key, kind, created_at) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET api_key = excluded.api_key')
+      .run(id, this.seal.close(apiKey), kind, this.now().toISOString())
     return id
+  }
+
+  canUse(accountId: string): boolean {
+    const row = this.db.prepare('SELECT api_key FROM accounts WHERE id = ?').get(accountId) as { api_key: string } | undefined
+    return row !== undefined && this.seal.open(row.api_key) !== null
+  }
+
+  private closeOpenKeys() {
+    if (!this.seal.active) return
+    const rows = this.db.prepare('SELECT id, api_key FROM accounts').all() as { id: string; api_key: string }[]
+    const open = rows.filter((row) => !this.seal.isClosed(row.api_key))
+    for (const row of open) this.db.prepare('UPDATE accounts SET api_key = ? WHERE id = ?').run(this.seal.close(row.api_key), row.id)
+    if (open.length > 0) this.db.pragma('wal_checkpoint(TRUNCATE)')
   }
 
   client(accountId: string): TmsClient {
     let client = this.clients.get(accountId)
     if (!client) {
       const row = this.db.prepare('SELECT api_key FROM accounts WHERE id = ?').get(accountId) as { api_key: string } | undefined
-      if (!row) throw new NotFound('Unknown TMS account')
+      const apiKey = row && this.seal.open(row.api_key)
+      if (!apiKey) throw new NotFound(row ? 'The saved TMS key cannot be read. Was COOKIE_SECRET changed?' : 'Unknown TMS account')
       client = new TmsClient({
         baseUrl: this.options.tmsBaseUrl,
-        apiKey: row.api_key,
+        apiKey,
+        limiter: new RateLimiter(undefined, undefined, undefined, new SharedWindow(this.db, accountId)),
         ...this.options.tms,
         onRetry: ({ path, attempt, reason }) => {
           const [, awb, action] = path.match(/^\/v1\/shipments\/([^/]+)\/([a-z-]+)$/) ?? []
@@ -147,7 +173,7 @@ export class Service {
   }
 
   start(accountId: string, awb: string, source: Source, known?: NdrEvent, simulated = false) {
-    return this.exclusive(`start:${accountId}:${awb}`, async () => {
+    return this.locks.run(`start:${accountId}:${awb}`, async () => {
       const open = this.db
         .prepare(`SELECT * FROM conversations WHERE account_id = ? AND awb = ? AND first_reply_at IS NULL AND status = 'active' ORDER BY opened_at DESC`)
         .get(accountId, awb) as ConversationRow | undefined
@@ -176,82 +202,103 @@ export class Service {
         .run(id, randomBytes(16).toString('base64url'), accountId, awb, source, simulated ? 1 : 0, ndr.brand, ndr.reason_code, optedOut ? 'opted_out' : alreadyFixed ? 'closed' : 'active', language, JSON.stringify(initialState(ndr.reason_code)), ndr.attempted_at, now)
       if (silent) {
         this.event(accountId, awb, id, 'not_contacted', 'system', { reason: optedOut ? 'Customer opted out earlier' : `Already fixed in the TMS (${shipment.status})` })
+        if (optedOut && !shipment.opted_out) this.writeBack.queue({ conversationId: id, accountId, awb }, { action: 'opt-out', payload: {} }, 'customer')
         return { id, messages: [] }
       }
       if (source === 'live') this.closeOlderChats(accountId, awb, id)
       const says: Say[] = [{ key: 'hello' }, { key: OPENING[ndr.reason_code] ?? 'open_unreachable' }, { key: 'stop_hint' }]
       this.event(accountId, awb, id, 'conversation_opened', 'agent', { language })
-      const text = this.speak(id, 'agent', says, language, ndr)
-      return { id, messages: [text] }
+      this.speak(id, 'agent', says, language, ndr)
+      return { id, messages: this.agentMessages(id) }
     })
   }
 
   async receive(conversationId: string, text: string, clientId: string | null = null): Promise<string[]> {
-    const arrivedAt = this.now().toISOString()
-    const saysStop = isOptOut(normalize(text.slice(0, LONGEST_READ)))
-    if (saysStop) this.stopping.add(conversationId)
-    try {
-      return await this.exclusive(conversationId, async () => {
-        const row = this.conversation(conversationId)
-        const known = clientId ? this.unansweredOrDone(row.id, clientId) : undefined
-        if (known?.answered) return []
-        const message = known ?? this.saveCustomerMessage(row, text, arrivedAt, clientId)
-        return this.answer(row.id, message)
-      })
-    } finally {
-      if (saysStop) this.stopping.delete(conversationId)
-    }
+    const message = this.db.transaction(() => this.accept(conversationId, text, clientId)).immediate()
+    if (!message.handled_at) await this.locks.run(conversationId, () => this.answerUpTo(conversationId, message.id))
+    return this.replyTo(message.id)
   }
 
-  private saveCustomerMessage(row: ConversationRow, text: string, at: string, clientId: string | null): CustomerMessage {
+  private accept(conversationId: string, text: string, clientId: string | null): CustomerMessage {
+    const row = this.conversation(conversationId)
+    const known = (
+      clientId
+        ? this.db.prepare('SELECT * FROM messages WHERE conversation_id = ? AND client_id = ?').get(row.id, clientId)
+        : this.db
+            .prepare(
+              `SELECT * FROM messages WHERE conversation_id = ? AND author = 'customer' AND handled_at IS NULL AND client_id IS NULL AND text = ?
+               AND id = (SELECT MAX(id) FROM messages WHERE conversation_id = ? AND author = 'customer')`,
+            )
+            .get(row.id, text, row.id)
+    ) as CustomerMessage | undefined
+    if (known && known.text !== text) throw new NotAllowed('This message id was already used for a different message')
+    if (known) return known
     const now = this.now().toISOString()
     const { lastInsertRowid } = this.db
       .prepare(`INSERT INTO messages (conversation_id, author, text, at, client_id) VALUES (?, 'customer', ?, ?, ?)`)
-      .run(row.id, text, at, clientId)
+      .run(row.id, text, now, clientId)
     this.db
       .prepare('UPDATE conversations SET last_customer_at = ?, first_reply_at = COALESCE(first_reply_at, ?) WHERE id = ?')
       .run(now, now, row.id)
     this.event(row.account_id, row.awb, row.id, 'customer_message', 'customer', {})
-    return { id: Number(lastInsertRowid), text, at }
+    return this.db.prepare('SELECT * FROM messages WHERE id = ?').get(lastInsertRowid) as CustomerMessage
   }
 
-  private unansweredOrDone(conversationId: string, clientId: string): (CustomerMessage & { answered: number }) | undefined {
+  private unhandled(conversationId: string): CustomerMessage[] {
     return this.db
-      .prepare(
-        `SELECT m.id, m.text, m.at, EXISTS (SELECT 1 FROM messages r WHERE r.conversation_id = m.conversation_id AND r.id > m.id AND r.author != 'customer') AS answered
-         FROM messages m WHERE m.conversation_id = ? AND m.client_id = ?`,
-      )
-      .get(conversationId, clientId) as (CustomerMessage & { answered: number }) | undefined
+      .prepare(`SELECT * FROM messages WHERE conversation_id = ? AND author = 'customer' AND handled_at IS NULL ORDER BY id`)
+      .all(conversationId) as CustomerMessage[]
   }
 
-  private async answer(conversationId: string, message: CustomerMessage): Promise<string[]> {
+  private async answerUpTo(conversationId: string, messageId: number) {
+    for (const message of this.unhandled(conversationId)) if (message.id <= messageId) await this.answer(conversationId, message)
+  }
+
+  private replyTo(messageId: number): string[] {
+    const reply = this.db.prepare('SELECT r.text FROM messages m JOIN messages r ON r.id = m.reply_id WHERE m.id = ?').get(messageId) as { text: string } | undefined
+    return reply ? [reply.text] : []
+  }
+
+  private handled(message: CustomerMessage, replyId: number | null = null) {
+    this.db.prepare('UPDATE messages SET handled_at = ?, reply_id = ? WHERE id = ?').run(this.now().toISOString(), replyId, message.id)
+  }
+
+  private async answer(conversationId: string, message: CustomerMessage) {
     const row = this.conversation(conversationId)
     const text = message.text.slice(0, LONGEST_READ)
     const saysStop = isOptOut(normalize(text))
-    if (row.status === 'opted_out') return []
-    if (row.handled_by !== 'agent' && !saysStop) return []
+    const tries = message.tries ?? 0
+    if (row.status === 'opted_out' || (row.handled_by !== 'agent' && !saysStop)) return this.handled(message)
+    if (tries >= MAX_TRIES) {
+      this.setStatus(row, 'needs_human', 'The agent could not answer a message')
+      return this.handled(message)
+    }
+    this.db.prepare('UPDATE messages SET tries = ? WHERE id = ?').run(tries + 1, message.id)
+    if (tries > 0) this.event(row.account_id, row.awb, row.id, 'message_picked_up', 'system', { message: message.id })
     try {
-      return await this.respond(row, text, message)
+      await this.respond(row, text, message)
     } catch (error) {
       log('reply_failed', { conversation: row.id, error })
       const ndr = this.ndr(row)
       if (saysStop) {
         this.setStatus(this.conversation(row.id), 'opted_out', null)
         this.rememberOptOut(row, ndr)
-        return []
+        this.writeBack.queue({ conversationId: row.id, accountId: row.account_id, awb: row.awb }, { action: 'opt-out', payload: {} }, 'customer')
+        return this.handled(message)
       }
-      if (this.mustStaySilent(row.id)) return []
+      if (this.mustStaySilent(row.id, message.id)) return this.handled(message)
       this.setStatus(this.conversation(row.id), 'needs_human', 'The agent hit an error while answering')
-      return [this.speak(row.id, 'agent', [{ key: 'handoff' }], row.language, ndr)]
+      this.handled(message, this.speak(row.id, 'agent', [{ key: 'handoff' }], row.language, ndr))
     }
   }
 
-  private mustStaySilent(id: string) {
+  private mustStaySilent(id: string, messageId: number) {
     const { status, handled_by } = this.conversation(id)
-    return this.stopping.has(id) || status === 'opted_out' || handled_by !== 'agent'
+    if (status === 'opted_out' || handled_by !== 'agent') return true
+    return this.unhandled(id).some((later) => later.id > messageId && isOptOut(normalize(later.text.slice(0, LONGEST_READ))))
   }
 
-  private async respond(row: ConversationRow, text: string, message: CustomerMessage): Promise<string[]> {
+  private async respond(row: ConversationRow, text: string, message: CustomerMessage) {
     const ndr = this.ndr(row)
     const brand = brandConfig(row.brand)
     const state = JSON.parse(row.state) as AgentState
@@ -271,7 +318,7 @@ export class Service {
           .run(row.id, this.now().toISOString(), call.model, call.prompt, call.output ? JSON.stringify(call.output) : null, call.inputTokens, call.outputTokens, costInr(call.model, call.inputTokens, call.outputTokens, this.options.inrPerUsd), call.latencyMs, call.error),
     })
     const optsOut = heard.intents.has('opt_out')
-    if (row.handled_by === 'agent' && this.conversation(row.id).handled_by !== 'agent' && !optsOut) return []
+    if (row.handled_by === 'agent' && this.conversation(row.id).handled_by !== 'agent' && !optsOut) return this.handled(message)
     const before = this.db
       .prepare(`SELECT text FROM messages WHERE conversation_id = ? AND author = 'customer' AND id < ? ORDER BY id DESC LIMIT 1`)
       .get(row.id, message.id) as { text: string } | undefined
@@ -287,10 +334,11 @@ export class Service {
     this.event(row.account_id, row.awb, row.id, 'understood', 'agent', { intents: [...heard.intents], date: heard.date, slot: heard.slot, by: heard.source, message: message.id })
     await this.carryOut(row, ndr, decision, 'agent')
     if (row.status === 'needs_human' && decision.status === 'active') Object.assign(decision, { status: 'needs_human', reason: row.status_reason })
-    const silent = !optsOut && this.mustStaySilent(row.id)
-    this.saveDecision(row, decision, language)
-    const reply = silent ? '' : this.speak(row.id, 'agent', decision.say, language, ndr)
-    return reply ? [reply] : []
+    this.db.transaction(() => {
+      const silent = !optsOut && this.mustStaySilent(row.id, message.id)
+      this.saveDecision(row, decision, language)
+      this.handled(message, silent ? null : this.speak(row.id, 'agent', decision.say, language, ndr))
+    })()
   }
 
   private closeOlderChats(accountId: string, awb: string, newest: string) {
@@ -303,31 +351,30 @@ export class Service {
   private async answerMissed(now: Date) {
     const missed = this.db
       .prepare(
-        `SELECT m.id, m.text, m.at, m.conversation_id FROM conversations c JOIN messages m ON m.conversation_id = c.id
-         WHERE c.last_customer_at >= c.last_agent_at AND c.handled_by = 'agent' AND c.source != 'eval' AND c.status NOT IN ('needs_human', 'opted_out')
-         AND m.author = 'customer' AND m.at <= ?
-         AND m.id > (SELECT MAX(a.id) FROM messages a WHERE a.conversation_id = c.id AND a.author != 'customer') ORDER BY m.id`,
+        `SELECT m.conversation_id AS id, MAX(m.id) AS last FROM messages m JOIN conversations c ON c.id = m.conversation_id
+         WHERE m.author = 'customer' AND m.handled_at IS NULL AND m.at <= ? AND c.source != 'eval' GROUP BY m.conversation_id`,
       )
-      .all(new Date(now.getTime() - UNANSWERED_AFTER_MS).toISOString()) as (CustomerMessage & { conversation_id: string })[]
-    for (const message of missed) {
-      if (this.locks.has(message.conversation_id)) continue
-      await this.exclusive(message.conversation_id, async () => {
-        const row = this.conversation(message.conversation_id)
-        const triedBefore = this.db
-          .prepare(`SELECT 1 FROM events WHERE account_id = ? AND awb = ? AND type = 'message_picked_up' AND json_extract(detail, '$.message') = ?`)
-          .get(row.account_id, row.awb, message.id)
-        if (triedBefore) {
-          if (row.status !== 'opted_out') this.setStatus(row, 'needs_human', 'The agent could not answer a message')
-          return
-        }
-        this.event(row.account_id, row.awb, row.id, 'message_picked_up', 'system', { message: message.id })
-        await this.answer(row.id, message)
+      .all(new Date(now.getTime() - UNANSWERED_AFTER_MS).toISOString()) as { id: string; last: number }[]
+    for (const { id, last } of missed) await this.whenFree(id, () => this.answerUpTo(id, last))
+  }
+
+  private async recheckWrites() {
+    for (const due of this.writeBack.dueChecks()) {
+      await this.whenFree(due.conversation_id, async () => {
+        const outcome = await this.locks.run(writeLock(due), () => this.writeBack.recheck(due))
+        const request = { action: due.action, payload: JSON.parse(due.payload) } as WriteRequest
+        if (outcome) this.event(due.account_id, due.awb, due.conversation_id, 'write_corrected', 'system', { action: due.action, ...timeOnly(request) })
       })
     }
   }
 
-  async idle() {
-    while (this.locks.size > 0) await Promise.all(this.locks.values())
+  private async whenFree(conversationId: string, work: () => Promise<void>) {
+    if (this.locks.isBusy(conversationId)) return
+    try {
+      await this.locks.run(conversationId, work)
+    } catch (error) {
+      log('follow_up_failed', { conversation: conversationId, error })
+    }
   }
 
   isQuiet(): boolean {
@@ -343,18 +390,20 @@ export class Service {
     const waiting = this.db
       .prepare(
         `SELECT * FROM conversations WHERE status = 'active' AND handled_by = 'agent' AND source != 'eval'
-         AND last_agent_at IS NOT NULL AND (last_customer_at IS NULL OR last_customer_at <= last_agent_at)`,
+         AND last_agent_at IS NOT NULL AND (last_customer_at IS NULL OR last_customer_at <= last_agent_at)
+         AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = conversations.id AND m.author = 'customer' AND m.handled_at IS NULL)`,
       )
       .all() as ConversationRow[]
     for (const row of waiting) {
       const silentMs = now.getTime() - Date.parse(row.last_agent_at!)
       if (!row.reminded_at && silentMs >= this.options.reminderAfterMs && !quiet) {
-        await this.exclusive(row.id, async () => this.remind(row.id))
+        await this.locks.run(row.id, async () => this.remind(row.id))
       } else if (row.reminded_at && silentMs >= this.options.handOffAfterMs) {
-        await this.exclusive(row.id, async () => this.giveUp(row.id))
+        await this.locks.run(row.id, async () => this.giveUp(row.id))
       }
     }
     await this.retryWrites()
+    await this.recheckWrites()
   }
 
   private remind(id: string) {
@@ -380,9 +429,8 @@ export class Service {
 
   private async retryWrites() {
     for (const pending of this.writeBack.pending()) {
-      if (this.locks.has(pending.conversation_id)) continue
-      await this.exclusive(pending.conversation_id, async () => {
-        const outcome = await this.exclusive(writeLock(pending), () => this.writeBack.resume(pending.id))
+      await this.whenFree(pending.conversation_id, async () => {
+        const outcome = await this.locks.run(writeLock(pending), () => this.writeBack.resume(pending.id))
         if (!outcome) return
         const row = this.conversation(pending.conversation_id)
         if (outcome.status === 'pending') {
@@ -521,7 +569,7 @@ export class Service {
   private async write(row: ConversationRow, request: WriteRequest, actor: string) {
     const target = { conversationId: row.id, accountId: row.account_id, awb: row.awb }
     this.event(row.account_id, row.awb, row.id, 'write_requested', actor, { action: request.action, ...timeOnly(request) })
-    const outcome = await this.exclusive(writeLock(row), () => this.writeBack.execute(target, request, actor))
+    const outcome = await this.locks.run(writeLock(row), () => this.writeBack.execute(target, request, actor))
     this.recordOutcome(row, { action: request.action, payload: JSON.stringify(request.payload), actor }, outcome)
     return outcome
   }
@@ -586,7 +634,8 @@ export class Service {
     const row = this.conversation(id)
     if (row.handled_by === user) return
     if (row.handled_by !== 'agent' && row.handled_by !== from) throw new NotAllowed(`${row.handled_by} is already handling this chat.`)
-    this.db.prepare('UPDATE conversations SET handled_by = ? WHERE id = ?').run(user, id)
+    const { changes } = this.db.prepare('UPDATE conversations SET handled_by = ? WHERE id = ? AND handled_by = ?').run(user, id, row.handled_by)
+    if (changes === 0) throw new NotAllowed('Someone else has just taken this chat.')
     this.event(row.account_id, row.awb, id, 'taken_over', user, {})
   }
 
@@ -629,8 +678,13 @@ export class Service {
       )
       .get() as { id: string } | undefined
     if (!next) return null
-    this.takeOver(next.id, user)
-    return next.id
+    try {
+      this.takeOver(next.id, user)
+      return next.id
+    } catch (error) {
+      if (error instanceof NotAllowed) return this.takeNext(user)
+      throw error
+    }
   }
 
   finishCase(id: string, user: string, reason: string) {
@@ -647,7 +701,7 @@ export class Service {
   }
 
   async humanWrite(id: string, user: string, request: WriteRequest) {
-    return this.exclusive(id, async () => {
+    return this.locks.run(id, async () => {
       const row = this.conversation(id)
       if (row.status === 'opted_out') throw new NotAllowed('This customer opted out.')
       if (row.handled_by !== user) throw new NotAllowed('Take over the conversation first.')
@@ -704,7 +758,10 @@ export class Service {
          WHERE c.source = 'live' AND c.id != ? AND c.status != 'opted_out' AND json_extract(s.ndr, '$.customer.phone') = ?`,
       )
       .all(row.id, ndr.customer.phone) as ConversationRow[]
-    for (const other of others) this.setStatus(other, 'opted_out', 'Customer said STOP in the chat for another parcel')
+    for (const other of others) {
+      this.setStatus(other, 'opted_out', 'Customer said STOP in the chat for another parcel')
+      this.writeBack.queue({ conversationId: other.id, accountId: other.account_id, awb: other.awb }, { action: 'opt-out', payload: {} }, 'customer')
+    }
   }
 
   private isOptedOut(phone: string) {
@@ -715,10 +772,9 @@ export class Service {
     return (this.db.prepare(`SELECT text FROM messages WHERE conversation_id = ? AND author = 'agent' ORDER BY id`).all(id) as { text: string }[]).map((m) => m.text)
   }
 
-  private speak(id: string, author: string, says: Say[], lang: Lang, ndr: NdrEvent): string {
+  private speak(id: string, author: string, says: Say[], lang: Lang, ndr: NdrEvent): number | null {
     const text = this.compose(says, lang, ndr)
-    if (text) this.addMessage(id, author, text, lang === 'en' ? null : this.compose(says, 'en', ndr))
-    return text
+    return text ? this.addMessage(id, author, text, lang === 'en' ? null : this.compose(says, 'en', ndr)) : null
   }
 
   private addMessage(id: string, author: string, text: string, gloss: string | null = null): number {
@@ -762,21 +818,6 @@ export class Service {
         return brand.tone === 'friendly' && say.key === 'hello' ? `${text} 👋` : text
       })
       .join('\n')
-  }
-
-  private async exclusive<T>(key: string, work: () => Promise<T> | T): Promise<T> {
-    const before = this.locks.get(key) ?? Promise.resolve()
-    const run = before.then(work, work)
-    const settled = run.then(
-      () => undefined,
-      () => undefined,
-    )
-    this.locks.set(key, settled)
-    try {
-      return await run
-    } finally {
-      if (this.locks.get(key) === settled) this.locks.delete(key)
-    }
   }
 }
 

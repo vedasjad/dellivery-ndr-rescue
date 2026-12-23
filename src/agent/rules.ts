@@ -318,6 +318,12 @@ const KNOWN = [
   NO_ANYWHERE,
 ].map((pattern) => new RegExp(pattern.source, 'giu'))
 
+export function isEverydayWord(text: string): boolean {
+  let left = withoutNukta(text)
+  for (const pattern of [...KNOWN, FILLER]) left = left.replace(pattern, ' ')
+  return !/[\p{L}\p{N}]/u.test(left)
+}
+
 const COMMITS = new Set<Intent>(['confirm', 'deny', 'reschedule', 'wants_delivery', 'prepaid', 'cancel', 'thanks', 'no_landmark'])
 
 export function explainsEveryWord(message: string, reading: RuleReading): boolean {

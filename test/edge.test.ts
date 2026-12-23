@@ -48,8 +48,9 @@ describe('messages that arrive at a bad moment', () => {
   it('handles a message with the same id only once', async () => {
     world = await makeWorld()
     const { id } = await world.begin()
-    await world.service.receive(id, 'tomorrow morning', 'm1')
-    expect(await world.service.receive(id, 'tomorrow morning', 'm1')).toEqual([])
+    const first = await world.service.receive(id, 'tomorrow morning', 'm1')
+    expect(first).toHaveLength(1)
+    expect(await world.service.receive(id, 'tomorrow morning', 'm1')).toEqual(first)
     expect(texts(id, 'customer')).toHaveLength(1)
   })
 
