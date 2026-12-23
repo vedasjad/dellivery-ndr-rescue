@@ -1,0 +1,600 @@
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import { cityForPincode, defaultLanguage } from './agent/cities'
+import { istDate, istHour } from './agent/dates'
+import { costInr, LlmReader } from './agent/llm'
+import { type AgentState, confirmation, type Decision, decide, formatAddress, initialState, openSlots, type Status } from './agent/policy'
+import { formatDate, formatSlot, joinOr, render, type ReplyKey, type Say, type Vars } from './agent/replies'
+import { isOptOut, promisesMoney } from './agent/rules'
+import { understand } from './agent/understand'
+import { normalize } from './agent/language'
+import { allowedLanguage, brandConfig } from './brands'
+import type { Clock } from './clock'
+import type { Db } from './db'
+import { log } from './log'
+import { TmsClient, type TmsOptions, TmsUnavailable } from './tms/client'
+import { WriteBack, type WriteRow } from './tms/writeback'
+import type { Lang, NdrEvent, Slot, TmsShipment, WriteRequest } from './types'
+
+export type Source = 'live' | 'eval' | 'manual'
+
+export interface ConversationRow {
+  id: string
+  token: string
+  account_id: string
+  awb: string
+  source: Source
+  simulated: number
+  brand: string
+  reason_code: string
+  status: Status
+  status_reason: string | null
+  outcome: string | null
+  language: Lang
+  state: string
+  handled_by: string
+  attempted_at: string
+  opened_at: string
+  first_reply_at: string | null
+  resolved_at: string | null
+  rescued_at: string | null
+  last_customer_at: string | null
+  last_agent_at: string | null
+  reminded_at: string | null
+}
+
+export interface ServiceOptions {
+  db: Db
+  clock: Clock
+  reader: LlmReader
+  tmsBaseUrl: string
+  tms?: Partial<TmsOptions>
+  reminderAfterMs: number
+  handOffAfterMs: number
+  inrPerUsd: number
+  quietHours?: { from: number; until: number }
+}
+
+export class NotFound extends Error {}
+export class NotAllowed extends Error {}
+
+const OPENING: Record<string, ReplyKey> = {
+  CUSTOMER_NOT_REACHABLE: 'open_unreachable',
+  ADDRESS_ISSUE: 'open_address',
+  COD_NOT_READY: 'open_cod',
+  FUTURE_DELIVERY_REQUESTED: 'open_future',
+  CUSTOMER_REFUSED: 'open_refused',
+}
+const RULES_ONLY = new LlmReader([])
+const STALE_AFTER_MS = 10 * 60_000
+const PINCODE_CACHE_MS = 24 * 60 * 60_000
+export const QUIET_HOURS = { from: 21, until: 8 }
+
+export class Service {
+  readonly writeBack: WriteBack
+  private readonly clients = new Map<string, TmsClient>()
+  private readonly locks = new Map<string, Promise<unknown>>()
+
+  constructor(private readonly options: ServiceOptions) {
+    this.writeBack = new WriteBack(options.db, options.clock, (id) => this.client(id))
+  }
+
+  private get db() {
+    return this.options.db
+  }
+
+  private now() {
+    return this.options.clock.now()
+  }
+
+  account(apiKey: string, kind: 'live' | 'eval'): string {
+    const id = createHash('sha256').update(apiKey).digest('hex').slice(0, 16)
+    this.db
+      .prepare('INSERT INTO accounts (id, api_key, kind, created_at) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO NOTHING')
+      .run(id, apiKey, kind, this.now().toISOString())
+    return id
+  }
+
+  client(accountId: string): TmsClient {
+    let client = this.clients.get(accountId)
+    if (!client) {
+      const row = this.db.prepare('SELECT api_key FROM accounts WHERE id = ?').get(accountId) as { api_key: string } | undefined
+      if (!row) throw new NotFound('Unknown TMS account')
+      client = new TmsClient({
+        baseUrl: this.options.tmsBaseUrl,
+        apiKey: row.api_key,
+        ...this.options.tms,
+        onRetry: ({ path, attempt, reason }) => {
+          const [, awb, action] = path.match(/^\/v1\/shipments\/([^/]+)\/([a-z-]+)$/) ?? []
+          log('tms_retry', { path: path.split('?')[0], attempt, reason })
+          if (awb && action) this.event(accountId, awb, null, 'tms_retry', 'system', { action, attempt, reason })
+        },
+      })
+      this.clients.set(accountId, client)
+    }
+    return client
+  }
+
+  saveShipment(accountId: string, ndr: NdrEvent): boolean {
+    const { changes } = this.db
+      .prepare(
+        `INSERT INTO shipments (account_id, awb, ndr, brand, reason_code, attempted_at, seen_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(account_id, awb) DO UPDATE SET ndr = excluded.ndr, reason_code = excluded.reason_code,
+           attempted_at = excluded.attempted_at, seen_at = excluded.seen_at
+         WHERE excluded.attempted_at > shipments.attempted_at`,
+      )
+      .run(accountId, ndr.awb, JSON.stringify(ndr), ndr.brand, ndr.reason_code, ndr.attempted_at, this.now().toISOString())
+    if (changes > 0) {
+      this.event(accountId, ndr.awb, null, 'delivery_failed', 'courier', { reason: ndr.reason_code, remark: ndr.courier_remark }, ndr.attempted_at)
+      this.event(accountId, ndr.awb, null, 'ndr_received', 'system', {})
+    }
+    return changes > 0
+  }
+
+  start(accountId: string, awb: string, source: Source, known?: NdrEvent, simulated = false) {
+    return this.exclusive(`start:${accountId}:${awb}`, async () => {
+      const open = this.db
+        .prepare(`SELECT * FROM conversations WHERE account_id = ? AND awb = ? AND first_reply_at IS NULL AND status = 'active' ORDER BY opened_at DESC`)
+        .get(accountId, awb) as ConversationRow | undefined
+      if (open) return { id: open.id, messages: this.agentMessages(open.id) }
+
+      const client = this.client(accountId)
+      const [ndr, shipment] = await Promise.all([
+        known ?? client.getNdr(awb),
+        client.getShipment(awb, source === 'live' ? 'low' : 'high'),
+      ])
+      if (!ndr) throw new NotFound('No failed delivery found for this shipment')
+      this.saveShipment(accountId, ndr)
+
+      const brand = brandConfig(ndr.brand)
+      const language = allowedLanguage(brand, defaultLanguage(ndr.customer.preferred_language, ndr.address.city))
+      const silent = shipment.opted_out || (source === 'live' && this.isOptedOut(ndr.customer.phone))
+      const id = randomUUID()
+      const now = this.now().toISOString()
+      this.db
+        .prepare(
+          `INSERT INTO conversations (id, token, account_id, awb, source, simulated, brand, reason_code, status, language, state, attempted_at, opened_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(id, randomBytes(16).toString('base64url'), accountId, awb, source, simulated ? 1 : 0, ndr.brand, ndr.reason_code, silent ? 'opted_out' : 'active', language, JSON.stringify(initialState(ndr.reason_code)), ndr.attempted_at, now)
+      if (silent) {
+        this.event(accountId, awb, id, 'not_contacted', 'system', { reason: 'Customer opted out earlier' })
+        return { id, messages: [] }
+      }
+      const says: Say[] = [{ key: 'hello' }, { key: OPENING[ndr.reason_code] ?? 'open_unreachable' }, { key: 'stop_hint' }]
+      const text = this.compose(says, language, ndr)
+      this.event(accountId, awb, id, 'conversation_opened', 'agent', { language })
+      this.addMessage(id, 'agent', text)
+      return { id, messages: [text] }
+    })
+  }
+
+  receive(conversationId: string, text: string): Promise<string[]> {
+    return this.exclusive(conversationId, async () => {
+      const row = this.conversation(conversationId)
+      const now = this.now().toISOString()
+      this.addMessage(row.id, 'customer', text)
+      this.db
+        .prepare('UPDATE conversations SET last_customer_at = ?, first_reply_at = COALESCE(first_reply_at, ?) WHERE id = ?')
+        .run(now, now, row.id)
+      this.event(row.account_id, row.awb, row.id, 'customer_message', 'customer', {})
+
+      if (row.status === 'opted_out') return []
+      if (row.handled_by !== 'agent' && !isOptOut(normalize(text))) return []
+
+      const ndr = this.ndr(row)
+      const brand = brandConfig(row.brand)
+      const state = JSON.parse(row.state) as AgentState
+      const heard = await understand(text, {
+        state,
+        ndr,
+        language: row.language,
+        now: this.now(),
+        reader: row.simulated ? RULES_ONLY : this.options.reader,
+        record: (call) =>
+          this.db
+            .prepare(
+              `INSERT INTO llm_calls (conversation_id, at, model, prompt, output, input_tokens, output_tokens, cost_inr, latency_ms, error)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            )
+            .run(row.id, this.now().toISOString(), call.model, call.prompt, call.output ? JSON.stringify(call.output) : null, call.inputTokens, call.outputTokens, costInr(call.model, call.inputTokens, call.outputTokens, this.options.inrPerUsd), call.latencyMs, call.error),
+      })
+      const language = allowedLanguage(brand, heard.lang)
+      const decision = await decide(state, heard, {
+        now: this.now(),
+        ndr,
+        brand,
+        isServiceable: (pincode) => this.isServiceable(row.account_id, pincode),
+      })
+      this.event(row.account_id, row.awb, row.id, 'understood', 'agent', { intents: [...heard.intents], date: heard.date, slot: heard.slot, by: heard.source })
+      await this.carryOut(row, ndr, decision, 'agent')
+      this.saveDecision(row, decision, language)
+      const reply = this.compose(decision.say, language, ndr)
+      if (!reply) return []
+      this.addMessage(row.id, 'agent', reply)
+      return [reply]
+    })
+  }
+
+  isQuiet(): boolean {
+    const { from, until } = this.options.quietHours ?? QUIET_HOURS
+    const hour = istHour(this.now())
+    return from > until ? hour >= from || hour < until : hour >= from && hour < until
+  }
+
+  async tick() {
+    const now = this.now()
+    const quiet = this.isQuiet()
+    const waiting = this.db
+      .prepare(
+        `SELECT * FROM conversations WHERE status = 'active' AND handled_by = 'agent' AND source != 'eval'
+         AND last_agent_at IS NOT NULL AND (last_customer_at IS NULL OR last_customer_at <= last_agent_at)`,
+      )
+      .all() as ConversationRow[]
+    for (const row of waiting) {
+      const silentMs = now.getTime() - Date.parse(row.last_agent_at!)
+      if (!row.reminded_at && silentMs >= this.options.reminderAfterMs && !quiet) {
+        await this.exclusive(row.id, async () => this.remind(row.id))
+      } else if (row.reminded_at && silentMs >= this.options.handOffAfterMs) {
+        await this.exclusive(row.id, async () => this.giveUp(row.id))
+      }
+    }
+    await this.retryWrites()
+  }
+
+  private remind(id: string) {
+    const row = this.conversation(id)
+    if (row.status !== 'active' || row.reminded_at || row.handled_by !== 'agent') return
+    const ndr = this.ndr(row)
+    const state = JSON.parse(row.state) as AgentState
+    const says: Say[] = [{ key: 'reminder' }]
+    if (state.awaiting === 'confirm') says.push(...confirmation(state.draft, ndr))
+    else if (row.first_reply_at && state.awaiting === 'slot') says.push({ key: 'ask_day_slot', vars: { days: this.dayList() } })
+    else says.push({ key: OPENING[row.reason_code] ?? 'open_unreachable' })
+    this.db.prepare('UPDATE conversations SET reminded_at = ? WHERE id = ?').run(this.now().toISOString(), id)
+    this.event(row.account_id, row.awb, id, 'reminder_sent', 'agent', {})
+    this.addMessage(id, 'agent', this.compose(says, row.language, ndr))
+  }
+
+  private giveUp(id: string) {
+    const row = this.conversation(id)
+    if (row.status !== 'active' || (row.last_customer_at && row.last_agent_at && row.last_customer_at > row.last_agent_at)) return
+    const reason = row.outcome ? 'Fix saved, but no delivery slot chosen' : 'No reply after one reminder'
+    this.setStatus(row, 'needs_human', reason)
+  }
+
+  private async retryWrites() {
+    for (const pending of this.writeBack.pending()) {
+      if (this.locks.has(pending.conversation_id)) continue
+      await this.exclusive(pending.conversation_id, async () => {
+        const outcome = await this.writeBack.send(pending)
+        if (outcome.status === 'pending') return
+        const row = this.conversation(pending.conversation_id)
+        this.recordOutcome(row, pending, outcome)
+        if (row.status === 'opted_out' || pending.action === 'opt-out') return
+        const ndr = this.ndr(row)
+        const state = JSON.parse(row.state) as AgentState
+        const decision: Decision = { state, say: [], writes: [], status: 'active' }
+        if (outcome.status === 'confirmed') {
+          this.applyDone(decision, { action: pending.action, payload: JSON.parse(pending.payload) }, outcome.shipment, ndr)
+          this.finish(decision)
+        } else {
+          decision.status = 'needs_human'
+          decision.reason = `TMS refused a delayed write: ${outcome.message}`
+          decision.say.push({ key: 'handoff' })
+        }
+        this.saveDecision(row, decision, row.language)
+        this.addMessage(row.id, 'agent', this.compose(decision.say, row.language, ndr))
+      })
+    }
+  }
+
+  private async carryOut(row: ConversationRow, ndr: NdrEvent, decision: Decision, actor: string) {
+    if (decision.writes.length === 0) return
+    const stop = (status: Status, reason: string, say: Say[]) => {
+      decision.status = status
+      decision.reason = reason
+      decision.say.push(...say)
+    }
+    if (decision.writes.some((w) => w.action === 'reattempt' || w.action === 'rto')) {
+      const conflict = await this.changedElsewhere(row)
+      if (conflict) return stop('needs_human', conflict, [{ key: 'handoff' }])
+    }
+    const optOutSay = decision.say.filter((s) => s.key === 'opted_out')
+    if (optOutSay.length > 0) decision.say = decision.say.filter((s) => s.key !== 'opted_out')
+
+    for (const write of decision.writes) {
+      const outcome = await this.write(row, write, actor)
+      if (outcome.status === 'confirmed') {
+        this.applyDone(decision, write, outcome.shipment, ndr)
+        continue
+      }
+      if (write.action === 'opt-out') continue
+      if (outcome.status === 'pending') {
+        stop('active', 'TMS is not answering. The write will be retried with the same key', [{ key: 'write_delayed' }])
+        break
+      }
+      this.handleRejection(decision, write, outcome.code, outcome.message, stop)
+      break
+    }
+    if (decision.status === 'opted_out') {
+      this.rememberOptOut(row, ndr)
+      decision.say = decision.say.filter((s) => s.key !== 'write_delayed')
+      decision.say.push(...optOutSay)
+      return
+    }
+    if (!decision.reason) this.finish(decision)
+  }
+
+  private handleRejection(
+    decision: Decision,
+    write: WriteRequest,
+    code: string,
+    message: string,
+    stop: (status: Status, reason: string, say: Say[]) => void,
+  ) {
+    const { state } = decision
+    if (code === 'OPTED_OUT') {
+      decision.say = []
+      return stop('opted_out', 'Customer had already opted out in the TMS', [])
+    }
+    if (code === 'NOT_SERVICEABLE' || code === 'BAD_PINCODE') {
+      delete state.draft.address?.pincode
+      state.awaiting = 'pincode'
+      return stop('active', message, [{ key: 'not_serviceable', vars: { pincode: String(write.payload.pincode) } }])
+    }
+    if (code === 'BAD_DATE' || code === 'BAD_SLOT') {
+      delete state.draft.date
+      delete state.draft.slot
+      state.awaiting = 'slot'
+      return stop('active', message, [{ key: 'ask_day_slot', vars: { days: this.dayList() } }])
+    }
+    stop('needs_human', `TMS refused the update: ${message}`, [{ key: 'handoff' }])
+  }
+
+  private applyDone(decision: Decision, write: WriteRequest, shipment: TmsShipment, ndr: NdrEvent) {
+    const { state, say } = decision
+    if (write.action === 'reattempt') {
+      const { date, slot } = write.payload as { date: string; slot: Slot }
+      state.done.reattempt = { date, slot }
+      say.push({ key: 'done_reattempt', vars: { date: `@date:${date}`, slot: `@slot:${slot}` } })
+      delete state.draft.date
+      delete state.draft.slot
+    } else if (write.action === 'address') {
+      state.done.address = shipment.address
+      say.push({ key: 'done_address', vars: { address: formatAddress(shipment.address) } })
+      delete state.draft.address
+    } else if (write.action === 'payment-mode') {
+      state.done.prepaid = true
+      say.push({ key: 'done_prepaid', vars: { amount: ndr.cod_amount, link: shipment.payment_link ?? '' } })
+      delete state.draft.prepaid
+    } else if (write.action === 'rto') {
+      state.done.rto = true
+      say.push({ key: 'done_rto' })
+      state.draft = {}
+    }
+  }
+
+  private finish(decision: Decision) {
+    const { state } = decision
+    if (state.done.rto || state.done.reattempt) {
+      state.awaiting = 'nothing'
+      decision.status = 'resolved'
+      return
+    }
+    state.awaiting = 'slot'
+    decision.status = 'active'
+    decision.say.push({ key: 'ask_day_slot', vars: { days: this.dayList() } })
+  }
+
+  private dayList() {
+    const now = this.now()
+    const today = Date.parse(`${istDate(now)}T00:00:00Z`)
+    const dates = [0, 1, 2, 3].map((i) => new Date(today + i * 86_400_000).toISOString().slice(0, 10))
+    return `@days:${dates.filter((date) => openSlots(date, now).length > 0).join(',')}`
+  }
+
+  private async write(row: ConversationRow, request: WriteRequest, actor: string) {
+    const target = { conversationId: row.id, accountId: row.account_id, awb: row.awb }
+    this.event(row.account_id, row.awb, row.id, 'write_requested', actor, { action: request.action, ...timeOnly(request) })
+    const outcome = await this.writeBack.execute(target, request, actor)
+    this.recordOutcome(row, { action: request.action, payload: JSON.stringify(request.payload), actor }, outcome)
+    return outcome
+  }
+
+  private recordOutcome(
+    row: ConversationRow,
+    write: Pick<WriteRow, 'action' | 'payload' | 'actor'>,
+    outcome: Awaited<ReturnType<WriteBack['execute']>>,
+  ) {
+    const detail: Record<string, unknown> = { action: write.action, ...timeOnly({ action: write.action, payload: JSON.parse(write.payload) }) }
+    if (outcome.status === 'rejected') detail.reason = outcome.message
+    if (outcome.status === 'confirmed' && outcome.replayed) detail.note = 'Already saved, not sent again'
+    this.event(row.account_id, row.awb, row.id, `write_${outcome.status}`, write.actor, detail)
+    if (outcome.status !== 'confirmed') return
+    const now = this.now().toISOString()
+    const outcomeName = { reattempt: 'reattempt', address: 'address_updated', 'payment-mode': 'prepaid', rto: 'rto', 'opt-out': null }[write.action]
+    if (!outcomeName) return
+    const keepBooking = write.action !== 'reattempt' && write.action !== 'rto'
+    this.db
+      .prepare(
+        `UPDATE conversations SET outcome = CASE WHEN ? AND outcome = 'reattempt' THEN outcome ELSE ? END,
+         resolved_at = COALESCE(resolved_at, ?),
+         rescued_at = CASE WHEN ? = 'reattempt' THEN COALESCE(rescued_at, ?) WHEN ? = 'rto' THEN NULL ELSE rescued_at END WHERE id = ?`,
+      )
+      .run(keepBooking ? 1 : 0, outcomeName, now, write.action, now, write.action, row.id)
+  }
+
+  private async changedElsewhere(row: ConversationRow): Promise<string | null> {
+    if (this.now().getTime() - Date.parse(row.opened_at) < STALE_AFTER_MS) return null
+    const ours = this.db
+      .prepare(`SELECT COUNT(*) AS n FROM writes WHERE account_id = ? AND awb = ? AND status = 'confirmed' AND action IN ('reattempt', 'rto')`)
+      .get(row.account_id, row.awb) as { n: number }
+    if (ours.n > 0) return null
+    try {
+      const shipment = await this.client(row.account_id).getShipment(row.awb)
+      return shipment.status === 'NDR' ? null : `Shipment was changed outside this chat (${shipment.status})`
+    } catch (error) {
+      if (error instanceof TmsUnavailable) return null
+      throw error
+    }
+  }
+
+  private async isServiceable(accountId: string, pincode: string): Promise<boolean> {
+    if (!/^[1-9]\d{5}$/.test(pincode)) return false
+    const cached = this.db.prepare('SELECT serviceable, checked_at FROM pincodes WHERE pincode = ?').get(pincode) as
+      | { serviceable: number; checked_at: string }
+      | undefined
+    if (cached && this.now().getTime() - Date.parse(cached.checked_at) < PINCODE_CACHE_MS) return cached.serviceable === 1
+    try {
+      const { serviceable } = await this.client(accountId).getPincode(pincode)
+      this.db
+        .prepare('INSERT INTO pincodes VALUES (?, ?, ?) ON CONFLICT(pincode) DO UPDATE SET serviceable = excluded.serviceable, checked_at = excluded.checked_at')
+        .run(pincode, serviceable ? 1 : 0, this.now().toISOString())
+      return serviceable
+    } catch (error) {
+      if (error instanceof TmsUnavailable) return cityForPincode(pincode) !== null
+      throw error
+    }
+  }
+
+  takeOver(id: string, user: string) {
+    const row = this.conversation(id)
+    this.db.prepare('UPDATE conversations SET handled_by = ? WHERE id = ?').run(user, id)
+    this.event(row.account_id, row.awb, id, 'taken_over', user, {})
+  }
+
+  release(id: string, user: string) {
+    const row = this.conversation(id)
+    this.db.prepare(`UPDATE conversations SET handled_by = 'agent' WHERE id = ?`).run(id)
+    if (row.status === 'needs_human') this.setStatus(row, row.resolved_at ? 'resolved' : 'active', null)
+    this.event(row.account_id, row.awb, id, 'released', user, {})
+  }
+
+  humanMessage(id: string, user: string, text: string) {
+    const row = this.conversation(id)
+    if (row.status === 'opted_out') throw new NotAllowed('This customer opted out. They must not be messaged.')
+    if (row.handled_by !== user) throw new NotAllowed('Take over the conversation first.')
+    if (promisesMoney(text)) throw new NotAllowed('Not sent. Brands do not allow offers of refunds, discounts or free delivery.')
+    this.addMessage(id, `human:${user}`, text)
+    this.event(row.account_id, row.awb, id, 'human_message', user, {})
+  }
+
+  async humanWrite(id: string, user: string, request: WriteRequest) {
+    return this.exclusive(id, async () => {
+      const row = this.conversation(id)
+      if (row.status === 'opted_out') throw new NotAllowed('This customer opted out.')
+      if (row.handled_by !== user) throw new NotAllowed('Take over the conversation first.')
+      const ndr = this.ndr(row)
+      const state = JSON.parse(row.state) as AgentState
+      const outcome = await this.write(row, request, user)
+      if (outcome.status === 'confirmed') {
+        const decision: Decision = { state, say: [], writes: [], status: 'resolved' }
+        this.applyDone(decision, request, outcome.shipment, ndr)
+        const text = this.compose(decision.say, row.language, ndr)
+        this.finish(decision)
+        this.saveDecision(row, decision, row.language)
+        if (text) this.addMessage(id, `human:${user}`, text)
+      }
+      return outcome
+    })
+  }
+
+  conversation(id: string): ConversationRow {
+    const row = this.db.prepare('SELECT * FROM conversations WHERE id = ?').get(id) as ConversationRow | undefined
+    if (!row) throw new NotFound('No such conversation')
+    return row
+  }
+
+  ndr(row: Pick<ConversationRow, 'account_id' | 'awb'>): NdrEvent {
+    const shipment = this.db.prepare('SELECT ndr FROM shipments WHERE account_id = ? AND awb = ?').get(row.account_id, row.awb) as { ndr: string }
+    return JSON.parse(shipment.ndr)
+  }
+
+  private saveDecision(row: ConversationRow, decision: Decision, language: Lang) {
+    this.db.prepare('UPDATE conversations SET state = ?, language = ? WHERE id = ?').run(JSON.stringify(decision.state), language, row.id)
+    this.setStatus(this.conversation(row.id), decision.status, decision.reason ?? null)
+  }
+
+  private setStatus(row: ConversationRow, status: Status, reason: string | null) {
+    this.db.prepare('UPDATE conversations SET status = ?, status_reason = ? WHERE id = ?').run(status, reason, row.id)
+    if (status !== row.status) this.event(row.account_id, row.awb, row.id, 'status_changed', 'system', { from: row.status, to: status, reason })
+  }
+
+  private rememberOptOut(row: ConversationRow, ndr: NdrEvent) {
+    if (row.source === 'live') {
+      this.db.prepare('INSERT INTO opt_outs VALUES (?, ?) ON CONFLICT DO NOTHING').run(hashPhone(ndr.customer.phone), this.now().toISOString())
+    }
+    this.event(row.account_id, row.awb, row.id, 'opted_out', 'customer', {})
+  }
+
+  private isOptedOut(phone: string) {
+    return this.db.prepare('SELECT 1 FROM opt_outs WHERE phone_hash = ?').get(hashPhone(phone)) !== undefined
+  }
+
+  private agentMessages(id: string): string[] {
+    return (this.db.prepare(`SELECT text FROM messages WHERE conversation_id = ? AND author = 'agent' ORDER BY id`).all(id) as { text: string }[]).map((m) => m.text)
+  }
+
+  private addMessage(id: string, author: string, text: string) {
+    if (!text) return
+    const at = this.now().toISOString()
+    this.db.prepare('INSERT INTO messages (conversation_id, author, text, at) VALUES (?, ?, ?, ?)').run(id, author, text, at)
+    if (author !== 'customer') this.db.prepare('UPDATE conversations SET last_agent_at = ? WHERE id = ?').run(at, id)
+  }
+
+  private event(accountId: string, awb: string, conversationId: string | null, type: string, actor: string, detail: object, at?: string) {
+    this.db
+      .prepare('INSERT INTO events (account_id, awb, conversation_id, at, type, actor, detail) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run(accountId, awb, conversationId, at ?? this.now().toISOString(), type, actor, JSON.stringify(detail))
+    log(type, { awb, conversation: conversationId, actor, ...detail })
+  }
+
+  private compose(says: Say[], lang: Lang, ndr: NdrEvent): string {
+    const brand = brandConfig(ndr.brand)
+    const base: Vars = {
+      name: ndr.customer.name.split(' ')[0] ?? '',
+      brand: ndr.brand,
+      item: ndr.items[0]?.name ?? 'order',
+      amount: ndr.cod_amount,
+      awb: ndr.awb.slice(-4),
+      contact: brand.contact,
+    }
+    const expand = (value: string | number): string | number => {
+      if (typeof value !== 'string' || !value.startsWith('@')) return value
+      const [kind, list] = [value.slice(1, value.indexOf(':')), value.slice(value.indexOf(':') + 1).split(',').filter(Boolean)]
+      if (kind === 'date') return formatDate(list[0]!, lang)
+      if (kind === 'slot') return formatSlot(list[0] as Slot, lang)
+      if (kind === 'slots') return joinOr(list.map((slot) => formatSlot(slot as Slot, lang)), lang)
+      return joinOr(list.map((date) => formatDate(date, lang)), lang)
+    }
+    return says
+      .map((say) => {
+        const vars = Object.fromEntries(Object.entries(say.vars ?? {}).map(([key, value]) => [key, expand(value)]))
+        const text = render({ key: say.key, vars }, lang, base)
+        return brand.tone === 'friendly' && say.key === 'hello' ? `${text} 👋` : text
+      })
+      .join('\n')
+  }
+
+  private async exclusive<T>(key: string, work: () => Promise<T> | T): Promise<T> {
+    const before = this.locks.get(key) ?? Promise.resolve()
+    const run = before.then(work, work)
+    const settled = run.then(
+      () => undefined,
+      () => undefined,
+    )
+    this.locks.set(key, settled)
+    try {
+      return await run
+    } finally {
+      if (this.locks.get(key) === settled) this.locks.delete(key)
+    }
+  }
+}
+
+const hashPhone = (phone: string) => createHash('sha256').update(phone).digest('hex')
+
+function timeOnly(request: WriteRequest) {
+  return request.action === 'reattempt' ? { date: request.payload.date, slot: request.payload.slot } : {}
+}
