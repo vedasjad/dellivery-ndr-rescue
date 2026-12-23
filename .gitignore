@@ -1,0 +1,12 @@
+node_modules
+dist
+web/dist
+.env
+.env.*
+!.env.example
+*.db
+*.db-*
+/data/*
+eval/report*.json
+.DS_Store
+eval/.cache/

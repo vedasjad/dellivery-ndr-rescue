@@ -1,0 +1,41 @@
+{
+  "default": {
+    "tone": "formal",
+    "languages": [
+      "en",
+      "hinglish",
+      "hi",
+      "ta"
+    ],
+    "allowedActions": [
+      "reattempt",
+      "address",
+      "prepaid",
+      "rto"
+    ],
+    "contact": "support@dellivery.example",
+    "pilot": true
+  },
+  "brands": {
+    "The Souled Store": {
+      "tone": "friendly"
+    },
+    "Bombay Shaving Co": {},
+    "boAt": {
+      "tone": "friendly"
+    },
+    "Lenskart Lite": {},
+    "Sugar Cosmetics": {
+      "tone": "friendly"
+    },
+    "Snitch": {
+      "tone": "friendly"
+    },
+    "Wakefit": {},
+    "Bewakoof": {
+      "tone": "friendly"
+    },
+    "Plum": {},
+    "Mamaearth": {}
+  }
+}
