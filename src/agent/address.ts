@@ -51,6 +51,9 @@ const LEAD_IN = new RegExp(
     'ok(?:ay)?',
     'sorry',
     'please',
+    '(?:no|nope|nahi|nahin|नहीं|இல்லை?)(?=\\s*,|\\s+it)',
+    "i(?:'ve| have| am|'m)?(?: now)? (?:moved|shifted|staying|living)(?: to| at| in)?",
+    '(?:my |the |our )?(?:new |current |correct )(?:place|home|house|flat|apartment)(?: number| no\\.?)? (?:is|at)',
     'hi|hello',
     'haan(?: ji)?|ji',
     'हाँ|हां|जी',
@@ -84,6 +87,35 @@ const INTRODUCTION =
   /(?:\b(?:my (?:phone |mobile |contact )?number is|(?:phone|mobile|contact)(?: no\.?| number)?(?: is)?|mera (?:phone |mobile )?number(?: hai)?|my name is|i am|i'm|this is|mera naam)\b\s*(?:\[\w+\]\s*)*|मेरा (?:नाम|नंबर)\s*(?:\[\w+\]\s*)*)/giu
 const COMPLAINT =
   /\b(?:wrong|missing|galat|incorrect|incomplete|changed?|not correct|adhura)\b|गलत|अधूरा|தவறு/iu
+
+const NUMBERED = '((?=[\\p{L}\\d/-]*\\d)[\\p{L}\\d/-]{1,8})'
+const NOT = '(?:nahi|nahin|nhi|नहीं|இல்லை?)'
+const SWAPS: [RegExp, 'new first' | 'old first'][] = [
+  [new RegExp(`${NUMBERED}\\s*,?\\s*(?:and\\s+)?(?:not|instead of)\\s+(?:\\p{L}+\\s+)?${NUMBERED}`, 'iu'), 'new first'],
+  [new RegExp(`\\bnot\\s+(?:\\p{L}+\\s+)?${NUMBERED}\\s*,?\\s*(?:(?:but|it'?s|it is)\\s+)*(?:\\p{L}+\\s+)?${NUMBERED}`, 'iu'), 'old first'],
+  [new RegExp(`${NUMBERED}\\s+(?:hai|है)\\s*,?\\s*(?:\\p{L}+\\s+)?${NUMBERED}\\s+${NOT}`, 'iu'), 'new first'],
+  [new RegExp(`${NUMBERED}\\s+${NOT}\\s*,?\\s*(?:\\p{L}+\\s+)?${NUMBERED}`, 'iu'), 'old first'],
+]
+const UNIT = /^(?:flat|house|plot|door|shop|room|block|tower|wing|floor|makan|मकान|फ्लैट|प्लॉट)\b/iu
+
+export const namesAUnit = (text: string) => new RegExp(UNIT.source.replace('^', '(?<![\\p{L}\\d])'), 'iu').test(text)
+
+export function correctLine1(message: string, saved: string | undefined, heard: string | undefined): string | null {
+  if (!saved) return null
+  const whole = (value: string) => new RegExp(`(?<![\\p{L}\\d])${escapeRegExp(value)}(?![\\p{L}\\d])`, 'iu')
+  for (const [pattern, order] of SWAPS) {
+    const match = normalize(message).match(pattern)
+    if (!match) continue
+    const [next, old] = order === 'new first' ? [match[1]!, match[2]!] : [match[2]!, match[1]!]
+    if (whole(old).test(saved)) return saved.replace(whole(old), next)
+  }
+  const unit = heard && !heard.includes(',') && heard.split(' ').length <= 3 ? heard.match(UNIT)?.[0] : undefined
+  const segments = saved.split(', ')
+  const index = unit ? segments.findIndex((segment) => segment.match(UNIT)?.[0].toLowerCase() === unit.toLowerCase()) : -1
+  if (index < 0 || segments.length === 1) return null
+  segments[index] = heard!
+  return segments.join(', ')
+}
 
 const clean = (text: string) =>
   text

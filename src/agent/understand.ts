@@ -1,10 +1,10 @@
 import type { Lang, NdrEvent } from '../types'
-import { parseMessage } from './address'
+import { correctLine1, namesAUnit, parseMessage } from './address'
 import { istDate } from './dates'
 import { detectLanguage, normalize } from './language'
 import type { LlmCallRecord, LlmReader } from './llm'
 import { type AgentState, isAwaitingAddress } from './policy'
-import { asksToStopMessages, explainsEveryWord, readWithRules } from './rules'
+import { asksToStopMessages, explainsEveryWord, onlyStopsTheRider, readWithRules } from './rules'
 import type { Understanding } from './understanding'
 
 const ASKED: Record<AgentState['awaiting'], string> = {
@@ -36,7 +36,9 @@ export async function understand(raw: string, context: UnderstandContext): Promi
     brand: ndr.brand,
   })
   const rules = readWithRules(parsed.rest, now)
-  const address = fitToQuestion(raw, parsed.address, rules.intents.size, state.awaiting)
+  const namesATime = rules.date !== null || rules.slot !== null
+  const corrected = namesATime && !namesAUnit(raw) ? null : correctLine1(raw, state.draft.address?.line1, parsed.address?.line1)
+  const address = corrected ? { ...parsed.address, line1: corrected } : fitToQuestion(raw, parsed.address, rules.intents.size, state.awaiting)
   const lang = detectLanguage(raw, context.language)
   const withAddress = (reading: typeof rules, source: 'rules' | 'llm'): Understanding => {
     if (address) reading.intents.add('address')
@@ -60,9 +62,10 @@ export async function understand(raw: string, context: UnderstandContext): Promi
     reading.intents.add(intent)
     reading.intents.delete('confirm')
   }
-  if (rules.intents.has('abuse') && reading.intents.has('opt_out') && !asksToStopMessages(parsed.rest)) {
+  const onlyAngry = rules.intents.has('abuse') && !asksToStopMessages(parsed.rest)
+  if (reading.intents.has('opt_out') && (onlyAngry || onlyStopsTheRider(parsed.rest))) {
     reading.intents.delete('opt_out')
-    reading.intents.add('abuse')
+    if (onlyAngry) reading.intents.add('abuse')
   }
   return withAddress(reading, 'llm')
 }

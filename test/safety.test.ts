@@ -1,28 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Completion, LlmProvider } from '../src/agent/llm'
 import { LlmQuotaError } from '../src/agent/llm'
 import { ALL_REPLIES } from '../src/agent/replies'
 import { redact } from '../src/log'
-import { AWB, makeNdr, makeWorld, minutes, type World } from './helpers'
+import { AWB, makeNdr, makeWorld, minutes, RecordingProvider, type World } from './helpers'
 
 let world: World
 afterEach(() => world?.close())
-
-const EMPTY = {
-  intents: [] as string[], day_offset: null, weekday: null, day_of_month: null, month: null, slot: null,
-  any_time: false, cancel_reason: null, question: null,
-}
-
-class RecordingProvider implements LlmProvider {
-  readonly model = 'recording'
-  prompts: string[] = []
-  constructor(private readonly answer: Partial<Record<keyof typeof EMPTY, unknown>> | Error = {}) {}
-  async complete(_system: string, user: string): Promise<Completion> {
-    this.prompts.push(user)
-    if (this.answer instanceof Error) throw this.answer
-    return { json: { ...EMPTY, ...this.answer }, model: this.model, inputTokens: 100, outputTokens: 10 }
-  }
-}
 
 describe('private data', () => {
   it('never sends names, phones, emails, addresses or pincodes to the model', async () => {

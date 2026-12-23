@@ -87,23 +87,27 @@ Not real: WhatsApp (a web chat stands in for it), the payment link (a message on
 
 All runs use a fake TMS that fails or loses the answer on 15% of calls. A conversation passes only if the TMS ends up with exactly the right change, once.
 
-| Test set | Rules only | With Gemini 3.5 Flash-Lite |
+| Test set | Rules only | With Gemini Flash-Lite |
 |---|---|---|
 | 300 sample conversations from the client pack | 300/300 | 300/300, first try 289 |
 | 62 harder conversations (changes of mind, mixed languages, tricks) | 62/62, first try 59 | 62/62, first try 61 |
 | 80 single messages, set 1 | 80/80, first try 46 | 80/80, first try 68 |
-| 40 single messages, set 2 | 17/40, first try | 39/40, first try 37 |
+| 40 single messages, set 2 | 19/40, first try 17 | 39/40, first try 37 |
+| 65 single messages, set 3 | 63/65, first try 45 | 65/65, first try 65 |
+| 32 full conversations, written last | 32/32, first try 22 | 32/32, first try 26 |
 
-**Read the first-try numbers.** The code was improved after seeing the failures in every set, so the later numbers look better than new customers will. The hard conversations and both message sets were written for this project. Set 2 shows it best: on wording they were not tuned for, the rules alone understood 17 of 40 messages and the model 37. That is why there is a model at all. The 12 misses of the model on set 1 were all messages it never saw, because the free quota had run out and the rules answered.
+**Read the first-try numbers.** The code was improved after seeing the failures in every set, so the later numbers look better than new customers will. The hard conversations, the message sets and the last conversations were written for this project, with AI help. Sets 2 and 3 show it best: on wording they were not tuned for, the rules alone understood 62 of 105 messages and the model 102. That is why there is a model at all. The 12 misses of the model on set 1 were all messages it never saw, because the free quota had run out and the rules answered.
+
+The last two rows ran on Gemini 3.1 Flash-Lite, the second model in the chain, because the first had used up its free requests for the day. The other rows ran on 3.5. The model read all 65 messages of set 3, yet 6 of the 32 conversations failed. All six were mistakes in the code around the model, and they are in the table further down.
 
 **Cost:** on the 300 samples the AI cost ₹0.05 for each shipment fixed, at Google's list price and ₹90 to the dollar. That leaves out the WhatsApp fee and desk time, which the pilot must add to compare with the ₹10 target.
 
-**Free quota:** the free Gemini tier allows 15 requests a minute per model. The agent skips the model when the rules explain every word, and has a second model to turn to. Past that it falls back to rules, and asks the customer again when it is not sure.
+**Free quota:** the free Gemini tier allows 15 requests a minute and 500 a day per model. The agent skips the model when the rules explain every word, and has a second model to turn to. Past that it falls back to rules, and asks the customer again when it is not sure. The simulated customers never use the model. A real launch needs the paid tier.
 
 ## Tests
 
 ```bash
-npm test            # 93 tests against a fake TMS that fails, times out and loses answers
+npm test            # 104 tests against a fake TMS that fails, times out and loses answers
 npm run typecheck
 npm run eval        # 300 sample conversations, rules only, 15% injected TMS faults
 npm run eval -- eval/hard_conversations.jsonl
@@ -125,4 +129,7 @@ npm run eval -- --model=gemini-3.5-flash-lite   # same, with the AI reader (need
 | The first full TMS read stopped at page 28 and never continued | Running against the real sandbox | Every page is read until one full read succeeds |
 | Tapping a reply button sent its text to the model, and 21 of 28 test paths failed | New tests for every button in 4 languages | A button carries its exact meaning, so no reading is needed |
 | Going back to an earlier slot after changing it was not saved | Reading the code again | The latest confirmed choice is compared, not any earlier one |
+| "Yes, return it" was a yes and a cancel at once, so the agent asked the same question for ever | New conversations | Agreeing to the return that was just proposed counts as the yes |
+| "No, plot 19 not 9" was saved as the address | New conversations | The number is replaced in the address already given |
+| "Stop sending the rider without calling first" opted the customer out | New conversations | The rules look at what should stop. "Stop sending order updates" still opts out |
 | The model was asked about every message and used up the free quota | Message set 1 | The model is skipped when the rules explain every word |

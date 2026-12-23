@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify'
-import { LlmReader, type LlmProvider } from '../src/agent/llm'
+import { type Completion, LlmReader, type LlmProvider } from '../src/agent/llm'
 import { buildApp } from '../src/app'
 import { FixedClock } from '../src/clock'
 import { type Db, openDb } from '../src/db'
@@ -83,3 +83,19 @@ export async function makeWorld(options: { ndrs?: NdrEvent[]; provider?: LlmProv
 }
 
 export const minutes = (n: number) => n * 60_000
+
+const EMPTY = {
+  intents: [] as string[], day_offset: null, weekday: null, day_of_month: null, month: null, slot: null,
+  any_time: false, cancel_reason: null, question: null,
+}
+
+export class RecordingProvider implements LlmProvider {
+  readonly model = 'recording'
+  prompts: string[] = []
+  constructor(private readonly answer: Partial<Record<keyof typeof EMPTY, unknown>> | Error = {}) {}
+  async complete(_system: string, user: string): Promise<Completion> {
+    this.prompts.push(user)
+    if (this.answer instanceof Error) throw this.answer
+    return { json: { ...EMPTY, ...this.answer }, model: this.model, inputTokens: 100, outputTokens: 10 }
+  }
+}

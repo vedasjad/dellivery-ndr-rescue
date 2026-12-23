@@ -82,9 +82,11 @@ export async function decide(previous: AgentState, heard: Understanding, context
   const givesDetails = givesTime || givesAddress || is('prepaid')
   const cancels = is('cancel') && !givesDetails
   const confirms = is('confirm') && !is('deny') && !asksForOffer
+  const agreesToReturn = cancels && Boolean(state.draft.rto) && !is('deny') && !asksForOffer
+  const agreed = state.awaiting === 'confirm' && (agreesToReturn || (confirms && !cancels && !changesDraft(state.draft, heard)))
 
   if (is('opt_out')) {
-    const writes = state.awaiting === 'confirm' && confirms && !givesDetails && !cancels ? draftWrites(state.draft) : []
+    const writes = agreed ? draftWrites(state.draft) : []
     state.awaiting = 'nothing'
     state.draft = {}
     say.push({ key: 'opted_out' })
@@ -111,14 +113,12 @@ export async function decide(previous: AgentState, heard: Understanding, context
   if (is('address_correct') && !givesAddress) state.asked.addressAgain = true
   if (asksForOffer) say.push({ key: 'no_offer' })
 
+  if (agreed) return result('active', draftWrites(state.draft))
+
   if (cancels) {
     if (!brand.allowedActions.includes('rto')) return handOff('Customer wants to cancel')
     state.draft = { rto: heard.cancelReason === 'not_ordered' ? 'Customer says not ordered' : 'Customer refused' }
     return propose()
-  }
-
-  if (state.awaiting === 'confirm' && confirms && !changesDraft(state.draft, heard)) {
-    return result('active', draftWrites(state.draft))
   }
 
   if (givesDetails || is('no_landmark')) {

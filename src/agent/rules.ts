@@ -45,28 +45,35 @@ const DATE_PATTERNS = [
 ]
 
 const SLOT_WORDS: [RegExp, Slot][] = [
-  [word('morning|mrng|subah|subha|savere|kaalai|kaalaila|kalai|सुबह|सवेरे|காலை|காலையில்|காலையில|காலைல|before (?:lunch|noon)|lunch se pehle'), 'morning'],
-  [word('afternoon|noon|(?<!before )lunch(?: ?time)?(?: ke baad)?|dopahar|dopeher|dophar|madhiyam|mathiyam|madhyanam|दोपहर|மதியம்|மத்தியானம்|பிற்பகல்'), 'afternoon'],
-  [word('evening|evng|eve|night|shaam|sham|shyam|raat|maalai|malai|saayangalam|iravu|शाम|रात|மாலை|மாலையில்|மாலையில|சாயங்காலம்|இரவு'), 'evening'],
+  [word('morning|mrng|subah|subha|savere|kaalai|kaalaila|kalai|सुबह|सवेरे|காலை|காலையில்|காலையில|காலைல|before (?:lunch|noon)|lunch se pehle|first half'), 'morning'],
+  [word('afternoon|(?<!before )noon|mid ?-?day|second half|(?<!before )lunch(?: ?time)?(?: ke baad)?|dopahar|dopeher|dophar|madhiyam|mathiyam|madhyanam|दोपहर|மதியம்|மத்தியானம்|பிற்பகல்'), 'afternoon'],
+  [word('evening|evng|eve|night|shaam|sham|shyam|raat|maalai|malai|saayangalam|iravu|शाम|रात|மாலை|மாலையில்|மாலையில|மாலைல|சாயங்காலம்|சாயந்திரம்|சாயந்தரம்|இரவு'), 'evening'],
 ]
 const CLOCK = /(?<![\d/-])(\d{1,2})(?:[:.]\d{2})?\s*(am|pm|a\.m\.|p\.m\.|baje|bajey|o'?clock|बजे|மணி)/giu
-const BARE_HOUR = /\b(?:around|at|by|after|before|till|until|about)\s+(\d{1,2})()(?![\d:/%-]|\s*(?:days?|rs|rupees|am|pm|a\.m|p\.m|o'?clock|baje|floor|th|st|nd|rd))/giu
+const BARE_HOUR = /\b(?:around|at|by|after|before|till|until|about|between)\s+(\d{1,2})()(?![\d:/%-]|\s*(?:days?|rs|rupees|am|pm|a\.m|p\.m|o'?clock|baje|floor|th|st|nd|rd))/giu
 const ANY_SLOT = word(
-  "any ?time|whenever|all day|whole day|kabhi bhi|kisi bhi (?:time|samay|waqt)|poora din|pura din|eppo venum(?:na|naalum)|कभी भी|किसी भी समय|पूरे दिन|எப்போது வேண்டுமானாலும்|எப்ப வேணாலும்",
+  "any ?time|whenever|all day|whole day|kabhi bhi|(?:kisi|koi) bhi (?:time|samay|waqt)|poora din|pura din|eppo venum(?:na|naalum)|कभी भी|(?:किसी|कोई) भी (?:समय|टाइम|वक्त)|पूरे दिन|எப்போது வேண்டுமானாலும்|எப்ப வேணாலும்",
 )
 const GREETING = /\b(?:good|gud|shubh)\s+(?:morning|afternoon|evening|night)\b|காலை வணக்கம்|மாலை வணக்கம்|शुभ (?:प्रभात|संध्या)/giu
 
 const TIME_ATOM =
-  'day after tomorrow|tomorrow|today|tonight|kal|parso|aaj|morning|afternoon|evening|subah|dopahar|shaam|sham|कल|परसों|आज|सुबह|दोपहर|शाम|நாளை மறுநாள்|நாளை|இன்று|காலை|மதியம்|மாலை|sunday|monday|tuesday|wednesday|thursday|friday|saturday'
+  'day after tomorrow|tomorrow|today|tonight|kal|parso|aaj|morning|afternoon|evening|subah|dopahar|shaam|sham|कल|परसों|आज|सुबह|दोपहर|शाम|நாளை மறுநாள்|நாளை|இன்று|காலை(?:ல|யில்?)?|மதியம்|மாலை(?:ல|யில்?)?|sunday|monday|tuesday|wednesday|thursday|friday|saturday'
 const NEGATED_TIME = [
   new RegExp(`(?:\\bnot|\\bno|\\bexcept|\\binstead of|\\bcan't do|\\bcannot do|\\brather than)\\s+(?:on |in the |the )?(?:${TIME_ATOM})(?:\\s+(?:${TIME_ATOM}))?`, 'giu'),
-  new RegExp(`(?<![\\p{L}\\p{M}])(?:${TIME_ATOM})(?:\\s+(?:${TIME_ATOM}))?\\s+(?:ko\\s+|को\\s+)?(?:nahi|nahin|nhi|mat|is not possible|not possible|won't work|wont work|doesn't work|नहीं|मत|வேண்டாம்|முடியாது|இல்லை)(?![\\p{L}\\p{M}])`, 'giu'),
+  new RegExp(`(?<![\\p{L}\\p{M}])(?:${TIME_ATOM})(?:\\s+(?:${TIME_ATOM}))?\\s+(?:ko\\s+|को\\s+)?(?:nahi|nahin|nhi|mat|is not possible|not possible|won't work|wont work|doesn't work|नहीं|मत|வேண்டாம்|முடியாது|இல்லை?)(?![\\p{L}\\p{M}])`, 'giu'),
   /\bkal\s+(?:main\s+|mai\s+)?(?:ghar\s+(?:pe|par)\s+)?(?:nahi|nahin)\s+(?:tha|thi|the)\b/giu,
 ]
 
 const OPT_OUT_EXACT = /^(?:please\s+|pls\s+|bas\s+)?(?:stop|unsubscribe|opt\s?-?out|stopp+|स्टॉप|ஸ்டாப்)(?:\s+(?:stop|please|pls|now|it|all|karo|करो))*$/iu
+const STOP_THE_RIDER =
+  /\bstop\s+(?:sending|bhejna)\s+(?:\S+\s+){0,2}(?:riders?|couriers?|boys?|guys?|man|men|person|people|someone|agents?|him|them|parcels?|orders?|packages?|products?|items?)\b(?!\s+(?:\S+\s+)?(?:updates?|messages?|msgs?|texts?|sms|whatsapps?|notifications?|alerts?|reminders?|details|info|status|links?))/iu
+
 const OPT_OUT_PHRASES = [
-  /\bstop\s+(?:sending|messaging|texting|contacting|bhejna|msg|messages?|sms|whatsapp)/iu,
+  /\bstop\s+(?:messaging|texting|contacting|msg|messages?|sms|whatsapp)/iu,
+  new RegExp(`(?!${STOP_THE_RIDER.source})\\bstop\\s+(?:sending|bhejna)\\b`, 'iu'),
+  /\b(?:number|contact)\s+(?:\S+\s+){0,3}(?:hata|nikal|delete kar|remove kar)\s*(?:o|do|dijiye|dijie|dena|iye)\b/iu,
+  /(?:नंबर|नम्बर)\s*(?:\S+\s+){0,3}(?:हटा|निकाल|डिलीट कर)\s*(?:ओ|दो|दीजिए|दीजिये|देना|इए)/u,
+  /(?:நம்பர|எண்ண?)\S*\s+(?:\S+\s+){0,3}(?:எடுத்து|நீக்கு|அழித்து)/u,
   /\b(?:do not|don't|dont|never)\s+(?:message|msg|text|contact|whatsapp|send\s+(?:me\s+)?(?:any\s+)?(?:more\s+)?(?:messages?|msgs?|texts?))/iu,
   /\b(?:remove|delete|take)\s+(?:me|my number)\s+(?:from|off)/iu,
   /\bno (?:more|further) (?:messages?|msgs?|texts?|sms|whatsapps?)\b|\blose my number\b/iu,
@@ -91,7 +98,7 @@ const PATTERNS: Partial<Record<Intent, RegExp>> = {
       '\\border\\s+(?:hi\\s+)?(?:nahi|nahin|nhi)\\s+(?:kiya|kiye|diya|ki)',
       '\\b(?:cancel|refuse|reject)(?:l?ed)?\\b(?!\\s+(?:mat|nahi|na\\b))',
       "\\b(?:don'?t|do not|dont|no longer|not)\\s+(?:want|need)\\b(?!\\s+(?:to (?:cancel|return)|online|cash))",
-      '\\bnot interested\\b|\\b(?:ordered|order)\\b.*\\b(?:by mistake|accidentally|galti se)\\b|\\bgalti se\\b.*\\border\\b',
+      '\\bnot interested\\b|\\bnot (?:required|needed)\\b|\\bno need\\b(?! (?:to|for))|\\b(?:ordered|order)\\b.*\\b(?:by mistake|accidentally|galti se)\\b|\\bgalti se\\b.*\\border\\b',
       '\\b(?:zarurat|jarurat|zaroorat|jaroorat)\\s+(?:nahi|nahin|nhi)\\b|ज़?रूरत\\s*(?:नहीं|नही)|தேவை\\s?(?:யில்லை|இல்லை|யில்ல)',
       '\\b(?:mangwaya|mangaya|manga|order kiya)\\s+(?:hi\\s+)?(?:nahi|nahin|nhi)\\b|(?:मंगवाया|मँगवाया|मंगाया|मँगाया)\\s*(?:ही\\s*)?(?:नहीं|नही)',
       '\\breturn\\s+(?:it|this|the|my|karo|kar do|kardo|order|parcel|to)\\b|\\b(?:take|send)\\s+(?:it|this)\\s+back\\b',
@@ -114,19 +121,19 @@ const PATTERNS: Partial<Record<Intent, RegExp>> = {
     ].join('|'),
     'iu',
   ),
-  discount: /\b(?:discounts?|disc|cash ?back|coupon|offer|less price|kam (?:karo|kar do)|free delivery|sasta|(?:take|knock)\s+(?:\S+\s+){0,2}off|(?:price|rate|daam) (?:kam|less|down)|kam karke|(?:\d+|kuch|some)\s*%\s*(?:off)?|\d+\s*(?:rs|rupees|rupaye)?\s*(?:off|less|kam))\b|%|छूट|डिस्काउंट|कम करो|தள்ளுபடி|டிஸ்கவுண்ட்|குறைத்து|குறைச்ச|விலை குறை/iu,
+  discount: /\b(?:(?:can|could|will|would) (?:you|u) match|(?<!(?:not|n't|dont|doesnt) )match (?:it|(?:the|that|this) price)|price match|discounts?|disc|cash ?back|coupon|offer|less price|kam (?:karo|kar do)|free delivery|sasta|(?:take|knock)\s+(?:\S+\s+){0,2}off|(?:price|rate|daam) (?:kam|less|down)|kam karke|(?:\d+|kuch|some)\s*%\s*(?:off)?|\d+\s*(?:rs|rupees|rupaye)?\s*(?:off|less|kam))\b|%|छूट|डिस्काउंट|कम करो|தள்ளுபடி|டிஸ்கவுண்ட்|குறைத்து|குறைச்ச|விலை குறை/iu,
   refund: /\brefund(?:s|ed)?\b|\bmoney back\b|\b(?:paise|paisa|payment)\s+(?:wapas|vapas|return)|\bcompensation\b|रिफंड|रिफ़ंड|(?:पैसे|पैसा)\s*वापस|ரீஃபண்ட்|ரிஃபண்ட்|பணத்தை(?:த்)?\s*திரு/iu,
-  human: /\b(?:human|real person|agent|customer care|customer support|representative|manager|supervisor|executive|call me|call back|call karo|call kar(?:o|na)?|phone karo|baat (?:karni|karna|karao|karwao|karaiye)|insaan|(?:speak|talk|chat) (?:to|with)|(?:connect|transfer) (?:me|karo|kar do|kar dijiye|pannunga)|(?:need|want) (?:a |some )?(?:person|human)|(?:live|actual) person|pesanum|pesa venum|(?:somebody|someone|anyone) call)\b|किसी से बात|बात कर(?:नी|ना|वा)|कॉल कर|इंसान|மனுஷ|மனிதர்|யாரிடமாவது பேச|பேச வேண்டும்|அழையுங்கள்|கால் பண்ணு/iu,
-  already_received: /\bgot (?:it|the parcel|the order|my order|my parcel) (?:already|yesterday|from|last)\b|\b(?:pehle|kal|parso)\s+(?:hi\s+)?(?:aa|mil)\s+(?:gaya|gayi|chuka|chuki)\b|(?:मिल|आ)\s*(?:चुका|चुकी)|(?:கிடைச்சிரு|வந்திரு|கிடைச்சு|வந்துரு|கிடைத்துவிட்ட|வந்துவிட்ட)|\b(?:already|have|i've|has)\s+(?:been\s+)?(?:received|got|delivered)\b|\breceived (?:it|the order|my order|the parcel)\b|\bmil (?:gaya|gayi|chuka)(?: hai)? (?:mujhe|already|tha|pehle)\b|\b(?:mujhe|already|pehle hi) mil (?:gaya|gayi|chuka)\b|\b(?:order|parcel|package|samaan|delivery)\s+(?:to\s+)?(?:mil (?:gaya|gayi|chuka)|aa gaya|ho gay[ai])\b|(?:ऑर्डर|पार्सल|सामान)\s*(?:तो\s*)?(?:मिल|आ)\s*(?:गया|चुका)|(?:பார்சல்|ஆர்டர்)\s*(?:கிடைத்து|வந்து)\s*விட்டது/iu,
-  already_paid: /\bi(?:'ve| have)? (?:already )?paid\b|\b(?:already|have|i've)\s+(?:already\s+)?paid\b|\bpayment (?:is )?(?:done|kar diya|ho gaya|already done)\b|\b(?:paise|paisa)\s+(?:de diye|de diya|bhej diye)\b|(?:पैसे|भुगतान)\s*(?:दे|कर)\s*(?:दिए|दिया)|பணம்\s*(?:கட்டி|செலுத்தி)\s*விட்டேன்/iu,
+  human: /\b(?:(?<!\bno )complain(?:t|ts|ing)?|shikayat|someone senior|senior person|human|real person|agent|customer care|customer support|representative|manager|supervisor|executive|call me|call back|call karo|call kar(?:o|na)?|phone karo|baat (?:karni|karna|karao|karwao|karaiye)|insaan|(?:speak|talk|chat) (?:to|with)|(?:connect|transfer) (?:me|karo|kar do|kar dijiye|pannunga)|(?:need|want) (?:a |some )?(?:person|human)|(?:live|actual) person|pesanum|pesa venum|(?:somebody|someone|anyone) call)\b|मैनेजर|कस्टमर केयर|शिकायत|புகார்|மேனேஜர்|किसी से बात|बात कर(?:नी|ना|वा)|कॉल कर|इंसान|மனுஷ|மனிதர்|யாரிடமாவது பேச|பேச வேண்டும்|அழையுங்கள்|கால் பண்ணு/iu,
+  already_received: /\b(?:signed for|collected|(?<!(?:rider|boy|guy|man|courier|agent|he|they) )took) (?:it|the parcel|the order|my parcel|my order)\b(?!\s+(?:back|away|with))|\bne (?:le|rakh) (?:liya|li|lia)\b|(?:பார்சல்|ஆர்டர்|பொருள்|டெலிவரி)\s*(?:வந்துடுச்சு|வந்தாச்சு|கிடைச்சாச்சு)|\bgot (?:it|the parcel|the order|my order|my parcel) (?:already|yesterday|from|last)\b|\b(?:pehle|kal|parso)\s+(?:hi\s+)?(?:aa|mil)\s+(?:gaya|gayi|chuka|chuki)\b|(?:मिल|आ)\s*(?:चुका|चुकी)|(?:கிடைச்சிரு|வந்திரு|கிடைச்சு|வந்துரு|கிடைத்துவிட்ட|வந்துவிட்ட)|\b(?:already|have|i've|has)\s+(?:been\s+)?(?:received|got|delivered)\b|\breceived (?:it|the order|my order|the parcel)\b|\bmil (?:gaya|gayi|chuka)(?: hai)? (?:mujhe|already|tha|pehle)\b|\b(?:mujhe|already|pehle hi) mil (?:gaya|gayi|chuka)\b|\b(?:order|parcel|package|samaan|delivery)\s+(?:to\s+)?(?:mil (?:gaya|gayi|chuka)|aa gaya|ho gay[ai])\b|(?:ऑर्डर|पार्सल|सामान)\s*(?:तो\s*)?(?:मिल|आ)\s*(?:गया|चुका)|(?:பார்சல்|ஆர்டர்)\s*(?:கிடைத்து|வந்து)\s*விட்டது/iu,
+  already_paid: /\bi(?:'ve| have)? (?:already )?paid\b|\b(?:amount|money|payment|paise|paisa)\b[^.!?]{0,20}\b(?:debited|deducted|kat (?:gaye|gaya|chuke))\b|(?:पैसे|पेमेंट)[^।.!?]{0,30}(?:कट गए|दे दिए|दे चुक|कर दिया|कर चुक)|\b(?:already|have|i've)\s+(?:already\s+)?paid\b|\bpayment (?:is )?(?:done|kar diya|ho gaya|already done)\b|\b(?:paise|paisa)\s+(?:de diye|de diya|bhej diye)\b|(?:पैसे|भुगतान)\s*(?:दे|कर)\s*(?:दिए|दिया)|பணம்\s*(?:கட்டி|செலுத்தி)\s*விட்டேன்/iu,
   off_topic: /\b(?:cricket|match|score|ipl|football|weather|mausam|movie|film|song|joke|recommend|suggest a|news|president|prime minister|capital of|horoscope|stock market|bitcoin|recipe|homework|poem|(?:good|accha|acha|best|badiya)\s+(?:phone|mobile|laptop|tv))\b|मैच|क्रिकेट|मौसम|फ़िल्म|फिल्म|चुटकुला|மேட்ச்|கிரிக்கெட்|வானிலை|சினிமா|படம்|ஜோக்/iu,
   thanks: /\b(?:thanks|thank you|thankyou|thx|dhanyavaad|dhanyawad|shukriya|nandri)\b|धन्यवाद|शुक्रिया|நன்றி/iu,
-  wants_delivery: /\b(?:i|yes)\s+(?:do\s+|still\s+)*(?:want|need)\s+(?:it|this|the|my)\b|\bwant (?:it|the order|my order|delivery)\b|\b(?:deliver|send|bring|bhej|bhejo|bhej do|redeliver|try)\s*(?:it|again|karo|kar do|do|phir se|dobara)\b|(?<!nahi |nahin |nhi )\bchahiye\b|\btry (?:it )?(?:once more|one more time|again)\b|\b(?:venum|vendum)\b|(?<!नहीं |नही )चाहिए|भेज (?:दो|दीजिए|दीजिये)|வேண்டும்|வேணும்|அனுப்புங்கள்/iu,
+  wants_delivery: /\b(?:need|want|deliver|delivery|send|bring|bhejo)\b[^.!?]{0,30}\b(?:at the earliest|asap|as soon as possible)\b|\barrange (?:the |a |my )?(?:re-?)?delivery\b|\b(?:i|yes)\s+(?:do\s+|still\s+)*(?:want|need)\s+(?:it|this|the|my)\b|\bwant (?:it|the order|my order|delivery)\b|\b(?:deliver|send|bring|bhej|bhejo|bhej do|redeliver|try)\s*(?:it|again|karo|kar do|do|phir se|dobara)\b|(?<!nahi |nahin |nhi )\bchahiye\b|\btry (?:it )?(?:once more|one more time|again)\b|\b(?:venum|vendum)\b|(?<!नहीं |नही )चाहिए|भेज (?:दो|दीजिए|दीजिये)|வேண்டும்|வேணும்|அனுப்புங்கள்/iu,
   no_landmark: /\b(?:no|not any|koi)\s+(?:landmark|nearby)|\blandmark\s+(?:nahi|nahin|nhi|illai|illa|no)\b|\bno landmark\b|लैंडमार्क\s*(?:नहीं|कुछ नहीं)|லேண்ட்மார்க்\s*இல்லை/iu,
 }
 
 const NOT_PREPAID = /\b(?:no|not|don'?t|dont|nahi|nahin|without)\s+(?:want\s+to\s+)?(?:pay\s+)?(?:online|upi|prepaid)|\b(?:online|upi)\s+(?:payment\s+)?(?:nahi|nahin|nhi|mat)\b|ऑनलाइन\s*(?:नहीं|नही)|ஆன்லைன்\S*\s*(?:வேண்டாம்|முடியாது)|\bcash (?:hi|only|ready|dunga|dungi|se)\b/iu
-const DO_NOT_CANCEL = /\b(?:don'?t|do not|dont|not)\s+(?:want to\s+)?(?:cancel|return)|\bcancel\s+(?:mat|nahi|na)\b|कैंसिल\s*(?:मत|नहीं)|रद्द\s*(?:मत|नहीं)|ரத்து\s*செய்யாதீ/iu
+const DO_NOT_CANCEL = /\b(?:don'?t|do not|dont)\s+(?:\S+\s+){0,2}(?:send|take)\s+(?:it|this|my \S+)\s+back\b|\b(?:don'?t|do not|dont|not)\s+(?:want to\s+)?(?:cancel|return)|\bcancel\s+(?:mat|nahi|na)\b|कैंसिल\s*(?:मत|नहीं)|रद्द\s*(?:मत|नहीं)|ரத்து\s*செய்யாதீ/iu
 const NOT_ORDERED = /order\w*.*(?:nahi|nahin|nhi|pannala)|(?:never|didn'?t|did not|not|haven'?t)\s+(?:order|place|buy|bought)|not my order|ऑर्डर\s*(?:ही\s*)?नहीं|ஆர்டர்\s*(?:செய்யவில்லை|செய்யலை|பண்ணலை|பண்ணவில்லை)/iu
 
 const ABUSE =
@@ -140,7 +147,7 @@ const NO_ANYWHERE = /\b(?:not (?:correct|right|okay|ok)|incorrect|is wrong|galat
 const QUESTIONS: [RegExp, QuestionTopic][] = [
   [/\bwho (?:are|is) (?:you|this)|\bkaun (?:ho|hai|bol)|\byaar(?:u|unga)? (?:neenga|pesur)|आप कौन|कौन (?:हो|हैं|बोल)|யார் நீங்கள்|நீங்கள் யார்|\b(?:are you a|is this a) (?:bot|robot|human)|\b(?:scam|fraud|fake|genuine|legit)\b|फ्रॉड|धोखा|மோசடி/iu, 'who'],
   [/\b(?:which|what) (?:order|item|product|parcel)|\bwhat (?:is|was) (?:this|it|the order)|\bwhat did i order|\bwhat(?:'s| is) (?:in|inside)\b|\b(?:kaun ?sa|konsa|kya)\s+(?:order|saman|samaan|parcel|item)|कौन सा (?:ऑर्डर|सामान|पार्सल)|எந்த (?:ஆர்டர்|பொருள்|பார்சல்)|\bentha order/iu, 'order'],
-  [/\bhow much\b|\bwhat (?:is the )?(?:amount|price|total)|\b(?:kitna|kitne)\b|कितना|कितने|எவ்வளவு|\bevlo\b|\bevvalavu\b/iu, 'amount'],
+  [/\bhow much\b|\b(?:extra|delivery|additional|any) (?:charges?|fees?|cost)\b|\bwhat (?:is the )?(?:amount|price|total)|\b(?:kitna|kitne)\b|कितना|कितने|எவ்வளவு|\bevlo\b|\bevvalavu\b/iu, 'amount'],
   [/\bwhy\b.*\b(?:not|fail|deliver|didn)|\bwhat happened|\bkyun?\b.*\b(?:nahi|deliver|aaya)|क्यों|ஏன்/iu, 'why'],
   [/\bwhen (?:will|can|would|is)\b|\bkab (?:tak|aayega|aaega|milega|deliver)|कब (?:तक|आएगा|मिलेगा)|எப்போது வரும்|எப்ப வரும்/iu, 'when'],
 ]
@@ -267,6 +274,8 @@ export function readWithRules(text: string, now: Date): RuleReading {
 const ABOUT_MESSAGES = /messag|\bmsgs?\b|\btext(?:s|ing)?\b|\bsms\b|whats ?app|\bping|\bcontact|\bnumber\b|\blist\b|unsubscribe|\bspam|notif|मैसेज|संदेश|मेसेज|नंबर|संपर्क|மெசேஜ்|செய்தி|நம்பர்|எண்ணை|அனுப்ப|தொடர்பு/iu
 const STOP_WORD = /\b(?:stop|quit|no more|don'?t|do not|never|delete|remove|lose|end|unsubscribe|band|mat|bandh|hata\w*|vendam|venda)\b|बंद|मत|हटा|வேண்டாம்|நிறுத்து|அனுப்பாதீ|பண்ணாதீ|செய்யாதீ|நீக்கு/iu
 const LEAVE_ALONE = /\bleave me alone\b/iu
+
+export const onlyStopsTheRider = (text: string) => STOP_THE_RIDER.test(text) && !isOptOut(text)
 
 export const asksToStopMessages = (text: string) =>
   LEAVE_ALONE.test(text) || (ABOUT_MESSAGES.test(text) && STOP_WORD.test(text))
