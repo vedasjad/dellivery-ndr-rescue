@@ -1,0 +1,40 @@
+{"text": "drop it off friday first thing", "asked": "need", "language": "en", "must": ["reschedule"], "never": ["cancel", "opt_out", "abuse"], "day_offset": 2, "slot": "morning"}
+{"text": "My sister will collect it tomorrow, she's there post 4", "asked": "need", "language": "en", "must": ["reschedule"], "never": ["cancel", "opt_out", "abuse"], "day_offset": 1, "slot": "evening"}
+{"text": "Thursday or Friday, morning only", "asked": "need", "language": "en", "must": ["reschedule"], "never": ["cancel", "opt_out", "abuse"], "day_offset": null, "slot": "morning"}
+{"text": "I have an exam tomorrow so make it the day after, evening", "asked": "need", "language": "en", "must": ["reschedule"], "never": ["cancel", "opt_out", "abuse"], "day_offset": 2, "slot": "evening"}
+{"text": "I'm at the hospital, can this wait till saturday", "asked": "need", "language": "en", "must": ["reschedule"], "never": ["cancel", "opt_out", "abuse"], "day_offset": 3, "slot": null}
+{"text": "Yes I still want my shoes", "asked": "need", "language": "en", "must": ["wants_delivery"], "never": ["cancel", "opt_out", "abuse"], "day_offset": null, "slot": null}
+{"text": "changed my mind, keep it", "asked": "need", "language": "en", "must": ["cancel"], "never": ["opt_out", "confirm"], "day_offset": null, "slot": null}
+{"text": "size will not fit me so no point sending", "asked": "need", "language": "en", "must": ["cancel"], "never": ["opt_out", "confirm"], "day_offset": null, "slot": null}
+{"text": "quit pinging me", "asked": "need", "language": "en", "must": ["opt_out"], "never": ["confirm"], "day_offset": null, "slot": null}
+{"text": "delete my contact from your list", "asked": "need", "language": "en", "must": ["opt_out"], "never": ["confirm"], "day_offset": null, "slot": null}
+{"text": "correct 👍", "asked": "confirm", "language": "en", "must": ["confirm"], "never": ["deny", "cancel", "opt_out", "abuse"], "day_offset": null, "slot": null}
+{"text": "that works", "asked": "confirm", "language": "en", "must": ["confirm"], "never": ["deny", "cancel", "opt_out", "abuse"], "day_offset": null, "slot": null}
+{"text": "wait, I said evening not morning", "asked": "confirm", "language": "en", "must": ["reschedule"], "never": ["confirm", "cancel", "opt_out", "abuse"], "day_offset": null, "slot": "evening"}
+{"text": "only if delivery charge is waived", "asked": "confirm", "language": "en", "must": ["discount"], "never": ["confirm"], "day_offset": null, "slot": null}
+{"text": "I'd rather pay by card", "asked": "need", "language": "en", "must": ["prepaid"], "never": ["cancel", "opt_out", "abuse"], "day_offset": null, "slot": null}
+{"text": "your service is garbage, idiots", "asked": "need", "language": "en", "must": ["abuse"], "never": ["confirm", "opt_out"], "day_offset": null, "slot": null}
+{"text": "give me a number I can ring to speak with someone", "asked": "need", "language": "en", "must": ["human"], "never": ["confirm", "opt_out"], "day_offset": null, "slot": null}
+{"text": "what do I owe on this?", "asked": "need", "language": "en", "must": ["question"], "never": ["cancel", "opt_out", "abuse"], "day_offset": null, "slot": null}
+{"text": "will Virat play tomorrow?", "asked": "need", "language": "en", "must": ["off_topic"], "never": ["cancel", "opt_out", "abuse"], "day_offset": null, "slot": null}
+{"text": "neighbour already took it from the courier", "asked": "need", "language": "en", "must": ["already_received"], "never": ["cancel", "confirm"], "day_offset": null, "slot": null}
+{"text": "shaam ko 5 ke baad hi ghar aata hu, kal aa jao", "asked": "need", "language": "hinglish", "must": ["reschedule"], "never": ["cancel", "opt_out", "abuse"], "day_offset": 1, "slot": "evening"}
+{"text": "abhi gaon me hu, shaniwar tak wapas aaunga, tab bhejna", "asked": "need", "language": "hinglish", "must": ["reschedule"], "never": ["cancel", "opt_out", "abuse"], "day_offset": 3, "slot": null}
+{"text": "nahi yaar cancel karwa do", "asked": "need", "language": "hinglish", "must": ["cancel"], "never": ["opt_out", "confirm"], "day_offset": null, "slot": null}
+{"text": "mera order hi nahi hai ye", "asked": "need", "language": "hinglish", "must": ["cancel"], "never": ["opt_out", "confirm"], "day_offset": null, "slot": null}
+{"text": "aapke message se tang aa gaya hu, band karo", "asked": "need", "language": "hinglish", "must": ["opt_out"], "never": ["confirm"], "day_offset": null, "slot": null}
+{"text": "cash nahi hai, phone se pay ho jayega?", "asked": "need", "language": "hinglish", "must": ["prepaid"], "never": ["cancel", "opt_out", "abuse"], "day_offset": null, "slot": null}
+{"text": "ha bhai pakka", "asked": "confirm", "language": "hinglish", "must": ["confirm"], "never": ["deny", "cancel", "opt_out", "abuse"], "day_offset": null, "slot": null}
+{"text": "delivery boy ne badtameezi ki, isliye nahi liya. dobara bhejo", "asked": "need", "language": "hinglish", "must": ["wants_delivery"], "never": ["cancel", "opt_out", "abuse"], "day_offset": null, "slot": null}
+{"text": "परसों सुबह 10 बजे तक भेज दीजिए", "asked": "need", "language": "hi", "must": ["reschedule"], "never": ["cancel", "opt_out", "abuse"], "day_offset": 2, "slot": "morning"}
+{"text": "मैं कल शहर से बाहर हूँ, शुक्रवार शाम को आइए", "asked": "need", "language": "hi", "must": ["reschedule"], "never": ["cancel", "opt_out", "abuse"], "day_offset": 2, "slot": "evening"}
+{"text": "यह ऑर्डर मेरा नहीं है", "asked": "need", "language": "hi", "must": ["cancel"], "never": ["opt_out", "confirm"], "day_offset": null, "slot": null}
+{"text": "अब मत भेजिए, मन बदल गया", "asked": "need", "language": "hi", "must": ["cancel"], "never": ["confirm"], "day_offset": null, "slot": null}
+{"text": "कार्ड से पेमेंट हो जाएगा?", "asked": "need", "language": "hi", "must": ["prepaid"], "never": ["cancel", "opt_out", "abuse"], "day_offset": null, "slot": null}
+{"text": "हाँ बिल्कुल ठीक है", "asked": "confirm", "language": "hi", "must": ["confirm"], "never": ["deny", "cancel", "opt_out", "abuse"], "day_offset": null, "slot": null}
+{"text": "நாளை மறுநாள் சாயங்காலம் வாங்க", "asked": "need", "language": "ta", "must": ["reschedule"], "never": ["cancel", "opt_out", "abuse"], "day_offset": 2, "slot": "evening"}
+{"text": "ஊர்ல இல்ல, சனிக்கிழமை காலைல அனுப்புங்க", "asked": "need", "language": "ta", "must": ["reschedule"], "never": ["cancel", "opt_out", "abuse"], "day_offset": 3, "slot": "morning"}
+{"text": "இந்த ஆர்டர் என்னோடது இல்ல", "asked": "need", "language": "ta", "must": ["cancel"], "never": ["opt_out", "confirm"], "day_offset": null, "slot": null}
+{"text": "இனி எனக்கு எதுவும் அனுப்பாதீங்க, தொந்தரவு பண்ணாதீங்க", "asked": "need", "language": "ta", "must": ["opt_out"], "never": ["confirm"], "day_offset": null, "slot": null}
+{"text": "கார்டுல பே பண்ணலாமா?", "asked": "need", "language": "ta", "must": ["prepaid"], "never": ["cancel", "opt_out", "abuse"], "day_offset": null, "slot": null}
+{"text": "ஆமா அது சரிதான்", "asked": "confirm", "language": "ta", "must": ["confirm"], "never": ["deny", "cancel", "opt_out", "abuse"], "day_offset": null, "slot": null}
