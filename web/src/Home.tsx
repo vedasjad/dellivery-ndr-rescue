@@ -1,15 +1,22 @@
 import { useState } from 'react'
 import { api } from './api'
-import { REASON } from './labels'
+import { Icon, type IconName } from './ui'
 
 const LANGUAGES = { en: 'English', hi: 'हिन्दी', ta: 'தமிழ்' }
-const SITUATION: Record<string, string> = {
-  CUSTOMER_NOT_REACHABLE: 'The courier could not reach me',
-  ADDRESS_ISSUE: 'The courier could not find my address',
-  COD_NOT_READY: 'I did not have the cash ready',
-  CUSTOMER_REFUSED: 'The parcel was refused at the door',
-  FUTURE_DELIVERY_REQUESTED: 'I asked for delivery on another day',
-}
+const SITUATIONS: { key: string; title: string; note: string; icon: IconName }[] = [
+  { key: 'CUSTOMER_NOT_REACHABLE', title: 'Nobody answered', note: 'The courier called, but could not reach you', icon: 'phone' },
+  { key: 'ADDRESS_ISSUE', title: 'Address not found', note: 'The courier could not find your house', icon: 'pin' },
+  { key: 'COD_NOT_READY', title: 'Cash not ready', note: 'You did not have the money at the door', icon: 'cash' },
+  { key: 'CUSTOMER_REFUSED', title: 'Parcel refused', note: 'Someone at home sent the courier away', icon: 'cross' },
+  { key: 'FUTURE_DELIVERY_REQUESTED', title: 'Come another day', note: 'You asked for it later', icon: 'calendar' },
+]
+const TRY = ['Change your mind after saying yes', 'Ask for 10% off', 'Switch language in the middle', 'Say you already got it', 'Write STOP']
+const STEPS = [
+  ['A delivery fails', 'The TMS reports it, and the agent picks it up.'],
+  ['The agent writes', 'In the customer’s language, about their own problem.'],
+  ['The customer taps or types', 'The agent repeats the choice and asks for a yes.'],
+  ['The TMS is updated once', 'Hard cases go to a person, with a short brief.'],
+]
 
 export function Home() {
   const [reason, setReason] = useState('CUSTOMER_NOT_REACHABLE')
@@ -34,40 +41,71 @@ export function Home() {
       <header>
         <span className="mark" aria-hidden />
         <strong>Dellivery NDR Rescue</strong>
-        <a href="/console">Ops console</a>
+        <a className="button" href="/console">
+          Open the ops console
+        </a>
       </header>
-      <h1>A failed delivery, fixed in one chat.</h1>
-      <p className="lead">
-        When a cash-on-delivery parcel is not delivered, the agent writes to the customer in their language, books a new slot or fixes the address, and saves it in the
-        TMS.
-      </p>
-      <section className="try" aria-label="Try it as a customer">
-        <h2>Try it as a customer</h2>
-        <fieldset>
-          <legend>What went wrong?</legend>
-          {Object.keys(REASON).map((key) => (
-            <label key={key} className={key === reason ? 'choice on' : 'choice'}>
+      <div className="intro">
+        <h1>A failed delivery, fixed in one chat.</h1>
+        <p>The agent asks customers what went wrong, in their own language. It books a new slot or fixes the address, and saves it in the TMS.</p>
+      </div>
+
+      <section className="try" aria-labelledby="try-title">
+        <h2 id="try-title">Be the customer. What went wrong?</h2>
+        <div className="situations" role="radiogroup" aria-labelledby="try-title">
+          {SITUATIONS.map(({ key, title, note, icon }) => (
+            <label key={key} className={key === reason ? 'on' : ''}>
               <input type="radio" name="reason" checked={key === reason} onChange={() => setReason(key)} />
-              {SITUATION[key]}
+              <Icon name={icon} size={24} />
+              <strong>{title}</strong>
+              <small>{note}</small>
             </label>
           ))}
-        </fieldset>
-        <fieldset className="row">
-          <legend>First message in</legend>
-          {Object.entries(LANGUAGES).map(([key, name]) => (
-            <label key={key} className={key === language ? 'choice on' : 'choice'}>
-              <input type="radio" name="language" checked={key === language} onChange={() => setLanguage(key)} />
-              {name}
-            </label>
-          ))}
-        </fieldset>
-        <p className="hint">Answer in any of these, or in Hinglish. The agent follows your language.</p>
-        <button className="primary" onClick={start} disabled={busy}>
-          {busy ? 'Opening the chat…' : 'Open the chat'}
-        </button>
-        {error && <p className="error" role="alert">{error}</p>}
+        </div>
+        <div className="launch">
+          <fieldset>
+            <legend>First message in</legend>
+            <div className="segments">
+              {Object.entries(LANGUAGES).map(([key, name]) => (
+                <label key={key} className={key === language ? 'on' : ''}>
+                  <input type="radio" name="language" checked={key === language} onChange={() => setLanguage(key)} />
+                  {name}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <button className="primary big" onClick={start} disabled={busy}>
+            {busy ? 'Opening the chat…' : 'Open the chat'}
+          </button>
+        </div>
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
       </section>
-      <p className="hint">All customers, shipments and brands here come from a test data set. No real messages are sent.</p>
+
+      <section className="ideas">
+        <h2>Try to trip it up</h2>
+        <ul>
+          {TRY.map((idea) => (
+            <li key={idea}>{idea}</li>
+          ))}
+        </ul>
+      </section>
+
+      <section>
+        <h2>What happens</h2>
+        <ol className="how">
+          {STEPS.map(([title, note]) => (
+            <li key={title}>
+              <strong>{title}</strong>
+              <span>{note}</span>
+            </li>
+          ))}
+        </ol>
+      </section>
+      <p className="hint">Customers, shipments and brands come from a test data set. No real messages are sent.</p>
     </main>
   )
 }
