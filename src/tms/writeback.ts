@@ -1,6 +1,7 @@
+import { checkSlot } from '../agent/dates'
 import type { Clock } from '../clock'
 import type { Db } from '../db'
-import type { TmsShipment, WriteAction, WriteRequest } from '../types'
+import type { Slot, TmsShipment, WriteAction, WriteRequest } from '../types'
 import { type TmsClient, TmsRejected, TmsUnavailable } from './client'
 
 export type WriteOutcome =
@@ -23,7 +24,7 @@ export interface WriteRow {
   action: WriteAction
   payload: string
   actor: string
-  status: 'pending' | 'confirmed' | 'rejected'
+  status: 'pending' | 'confirmed' | 'rejected' | 'replaced'
   attempts: number
   error: string | null
   response: string | null
@@ -44,20 +45,24 @@ export class WriteBack {
     if (latest?.status === 'confirmed' && sameAction && samePayload(request.action, JSON.parse(latest.payload), request.payload)) {
       return { status: 'confirmed', shipment: JSON.parse(latest.response!), replayed: true }
     }
-    if (latest?.status === 'pending') {
-      const settled = await this.send(latest)
-      if (sameAction && samePayload(request.action, JSON.parse(latest.payload), request.payload)) return settled
-      if (settled.status === 'pending') return settled
+    if (latest?.status === 'pending' && sameAction && samePayload(request.action, JSON.parse(latest.payload), request.payload)) {
+      return this.send(latest)
     }
-    return this.send(this.enqueue(target, request, actor))
+    return this.send(this.enqueue(target, request, actor, latest?.status === 'pending' ? latest : undefined))
+  }
+
+  async resume(id: number): Promise<WriteOutcome | null> {
+    const row = this.db.prepare(`SELECT * FROM writes WHERE id = ? AND status = 'pending'`).get(id) as WriteRow | undefined
+    return row ? this.send(row) : null
   }
 
   pending(): WriteRow[] {
     return this.db.prepare(`SELECT * FROM writes WHERE status = 'pending' ORDER BY id`).all() as WriteRow[]
   }
 
-  async send(row: WriteRow): Promise<WriteOutcome> {
+  private async send(row: WriteRow): Promise<WriteOutcome> {
     const payload = JSON.parse(row.payload)
+    if (row.action === 'reattempt' && checkSlot(payload.date, payload.slot as Slot, this.clock.now())) return this.settleLate(row, payload)
     this.db.prepare('UPDATE writes SET attempts = attempts + 1 WHERE id = ?').run(row.id)
     try {
       const shipment = await this.clientFor(row.account_id).write(row.awb, row.action, payload, row.idempotency_key)
@@ -81,15 +86,32 @@ export class WriteBack {
     }
   }
 
+  private async settleLate(row: WriteRow, payload: Record<string, unknown>): Promise<WriteOutcome> {
+    try {
+      const shipment = await this.clientFor(row.account_id).getShipment(row.awb)
+      if (matches(row, payload, shipment)) {
+        this.settle(row.id, 'confirmed', null, shipment)
+        return { status: 'confirmed', shipment, replayed: false }
+      }
+    } catch (error) {
+      if (error instanceof TmsUnavailable) return { status: 'pending' }
+      if (!(error instanceof TmsRejected)) throw error
+    }
+    const message = 'The slot was over before the TMS answered'
+    this.settle(row.id, 'rejected', message, null)
+    return { status: 'rejected', code: 'BAD_SLOT', message }
+  }
+
   private latest(target: WriteTarget, action: WriteAction): WriteRow | undefined {
     const group = action === 'reattempt' || action === 'rto' ? ['reattempt', 'rto'] : [action, action]
     return this.db
-      .prepare(`SELECT * FROM writes WHERE account_id = ? AND awb = ? AND action IN (?, ?) AND status != 'rejected' ORDER BY id DESC LIMIT 1`)
+      .prepare(`SELECT * FROM writes WHERE account_id = ? AND awb = ? AND action IN (?, ?) AND status IN ('pending', 'confirmed') ORDER BY id DESC LIMIT 1`)
       .get(target.accountId, target.awb, ...group) as WriteRow | undefined
   }
 
-  private enqueue(target: WriteTarget, request: WriteRequest, actor: string): WriteRow {
+  private enqueue(target: WriteTarget, request: WriteRequest, actor: string, replaces?: WriteRow): WriteRow {
     const insert = this.db.transaction(() => {
+      if (replaces) this.settle(replaces.id, 'replaced', 'The customer chose something newer first', null)
       const { n } = this.db
         .prepare('SELECT COUNT(*) AS n FROM writes WHERE conversation_id = ? AND action = ?')
         .get(target.conversationId, request.action) as { n: number }
@@ -105,7 +127,7 @@ export class WriteBack {
     return insert()
   }
 
-  private settle(id: number, status: 'confirmed' | 'rejected', error: string | null, response: TmsShipment | null) {
+  private settle(id: number, status: 'confirmed' | 'rejected' | 'replaced', error: string | null, response: TmsShipment | null) {
     this.db
       .prepare('UPDATE writes SET status = ?, error = ?, response = ?, settled_at = ? WHERE id = ?')
       .run(status, error, response ? JSON.stringify(response) : null, this.clock.now().toISOString(), id)

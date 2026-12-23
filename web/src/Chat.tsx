@@ -34,6 +34,7 @@ export function Chat({ token }: { token: string }) {
   const [problem, setProblem] = useState('')
   const [sheet, setSheet] = useState<'days' | 'address' | 'steps' | 'person' | null>(null)
   const log = useRef<HTMLOListElement>(null)
+  const unsent = useRef<{ text: string; id?: string } | null>(null)
   const count = data?.messages.length ?? 0
   const offline = useOffline()
   const speaks = useVoice(data ? VOICE[data.language] : null)
@@ -47,8 +48,11 @@ export function Chat({ token }: { token: string }) {
     setSheet(null)
     setSending(text)
     setProblem('')
+    const message = unsent.current?.text === text ? unsent.current : { text, id: crypto.randomUUID?.() }
+    unsent.current = message
     try {
-      await api(`/api/chat/${token}/messages`, { text })
+      await api(`/api/chat/${token}/messages`, message)
+      unsent.current = null
       await refresh()
     } catch (failure) {
       setProblem((failure as Error).message)

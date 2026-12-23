@@ -107,7 +107,7 @@ The last two rows ran on Gemini 3.1 Flash-Lite, the second model in the chain, b
 ## Tests
 
 ```bash
-npm test            # 104 tests against a fake TMS that fails, times out and loses answers
+npm test            # 127 tests against a fake TMS that fails, times out and loses answers
 npm run typecheck
 npm run eval        # 300 sample conversations, rules only, 15% injected TMS faults
 npm run eval -- eval/hard_conversations.jsonl
@@ -132,4 +132,5 @@ npm run eval -- --model=gemini-3.5-flash-lite   # same, with the AI reader (need
 | "Yes, return it" was a yes and a cancel at once, so the agent asked the same question for ever | New conversations | Agreeing to the return that was just proposed counts as the yes |
 | "No, plot 19 not 9" and "New place is 14, Lake View Apartments" were saved word for word as the address | New conversations | The number is replaced in the address already given, and the lead-in words are cut |
 | "Stop sending the rider without calling first" opted the customer out | New conversations | The rules look at what should stop. "Stop sending order updates" still opts out |
+| A message was lost if the server stopped before answering it, a yes could book a slot that was already over, and a change of mind was dropped while the TMS was down | Tests written to break it, and killing the server in the middle of a save | See "Never booking twice" and "Messages that arrive at a bad moment" in ARCHITECTURE.md |
 | The model was asked about every message and used up the free quota | Message set 1 | The model is skipped when the rules explain every word |

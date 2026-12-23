@@ -10,4 +10,4 @@ WORKDIR /app
 ENV NODE_ENV=production DB_PATH=/data/app.db
 COPY --from=build /app /app
 EXPOSE 8080
-CMD ["npm", "start"]
+CMD ["node", "--import", "tsx", "src/server.ts"]

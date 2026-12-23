@@ -1,5 +1,7 @@
 app = 'ndr-rescue'
 primary_region = 'sin'
+kill_signal = 'SIGTERM'
+kill_timeout = '30s'
 
 [env]
   PORT = '8080'

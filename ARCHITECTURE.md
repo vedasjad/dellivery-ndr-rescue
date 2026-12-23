@@ -53,9 +53,23 @@ The desk is small, so the console answers three questions in this order: who is 
 3. If the TMS stays down, the row stays `pending`. The customer is told the change is being saved, not that it is done. A background job sends the same row with the same key later, and the customer then gets the confirmation.
 4. The answer is compared with the request. The sandbox returns the first shipment's data if a key is reused for another AWB, so a mismatch is treated as a failure.
 
-Other guards: a lock per conversation; a unique index that allows one pending write per shipment and action; no re-send of a value that is already confirmed; and a check for changes made outside the chat before a late booking.
+Other guards:
+
+- **One at a time.** A lock per conversation, and one per shipment for writes, so two chats about one parcel cannot write together. A unique index allows one pending write per shipment and action.
+- **The newest choice wins.** If the customer changes their mind while a write is still waiting, the waiting one is marked `replaced` and never sent again. A value that is already confirmed is not sent again either.
+- **No old slots.** The slot is checked again when the customer says yes, and again before a waiting write is retried. If it is over, we first ask the TMS whether it was saved in time. If not, the customer picks a new one.
+- **Changes from outside.** Before a late booking, the TMS status must be one that we caused. Otherwise the desk gets the case.
 
 The key is `AWB:action:conversation:number`. It includes the AWB because the TMS treats keys as global for the whole account.
+
+## Messages that arrive at a bad moment
+
+- A yes counts only if it was sent after the question was shown. Two quick messages, or the same message delivered twice, can never return an order.
+- The web chat sends an id with each message, so a resend after a lost connection is handled once.
+- STOP takes effect when it arrives, not when its turn comes. A reply that is still being prepared is dropped. It also ends every open chat of the same phone number.
+- If a person takes over while the agent is reading a message, the agent stays quiet.
+- If the server dies before it answers, the message is picked up again within about a minute. If that fails too, the desk gets the chat.
+- On a deploy, the server finishes the messages it is working on before it stops.
 
 ## Working within 30 calls a minute
 
@@ -84,11 +98,12 @@ The webhook is only a hint to poll now. Its content is not trusted, because it i
 | Failure | Result |
 |---|---|
 | TMS returns 500 or loses the answer | Same key, up to 8 tries with growing random waits |
-| TMS is down for minutes | Write stays pending and finishes later. Customer is told honestly |
+| TMS is down for minutes | Write stays pending and finishes later. Customer is told honestly. After 30 minutes the desk is told too |
 | First AI model is slow | After 2.5 seconds the second model is asked too. The first good answer wins |
 | No model answers within 9 seconds | Rules read the message |
 | Nobody understands the customer 3 times | Handed to the desk |
-| Server restarts | All state is in SQLite. Pending writes and reminders continue, and the TMS is not read from the start again |
+| Server restarts or is killed | All state is in SQLite. Pending writes, unanswered messages and reminders continue, and the TMS is not read from the start again |
+| Something unexpected breaks while answering | The customer is told that a person will reply, and the desk gets the chat |
 | Console loses the server | A line says so, the last data stays on screen, and it recovers by itself |
 | Message arrives while another is being handled | It waits for its turn |
 
@@ -105,6 +120,11 @@ The webhook is only a hint to poll now. Its content is not trusted, because it i
 | Free AI tier | No cost in the pilot | Low quota, and Google may use the text to improve its products. Masking makes this acceptable for test data. For real customers use a paid tier |
 
 ## Known limits
+
+- The locks live in memory, so the app must run as one process. A second one would need locks in the database.
+- If the TMS is so slow that it applies a write after we gave up on it and sent a newer one, the older one could win. The TMS has no version number to prevent that.
+- STOP ends our chats for the customer's other parcels, but the opt-out itself is written to the TMS only for the parcel they answered about.
+- The evaluation endpoints have no message id, so a resent message is read as a second message. A second yes changes nothing.
 
 - An address with no digits and no street word, sent when the agent did not ask for one, can reach the model unmasked.
 - The message texts were not reviewed by native Tamil or Hindi copywriters.

@@ -108,6 +108,8 @@ export function describe({ type, actor, detail }: TimelineEvent): { title: strin
       return { title: 'Not contacted', note: detail.reason, tone: 'wait' }
     case 'customer_message':
       return { title: 'Customer replied' }
+    case 'message_picked_up':
+      return { title: 'Picked up a message that was left without an answer', tone: 'wait' }
     case 'understood':
       return {
         title: `Customer ${heard(detail as Reading)}`,

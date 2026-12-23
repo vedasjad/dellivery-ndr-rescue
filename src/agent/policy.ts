@@ -32,6 +32,8 @@ export interface PolicyContext {
   ndr: NdrEvent
   brand: BrandConfig
   isServiceable: (pincode: string) => Promise<boolean>
+  sawQuestion?: boolean
+  repeated?: boolean
 }
 
 export interface Decision {
@@ -82,8 +84,10 @@ export async function decide(previous: AgentState, heard: Understanding, context
   const givesDetails = givesTime || givesAddress || is('prepaid')
   const cancels = is('cancel') && !givesDetails
   const confirms = is('confirm') && !is('deny') && !asksForOffer
-  const agreesToReturn = cancels && Boolean(state.draft.rto) && !is('deny') && !asksForOffer
-  const agreed = state.awaiting === 'confirm' && (agreesToReturn || (confirms && !cancels && !changesDraft(state.draft, heard)))
+  const agreesToReturn = cancels && Boolean(state.draft.rto) && !is('deny') && !asksForOffer && (is('confirm') || !context.repeated)
+  const saysYes = state.awaiting === 'confirm' && (agreesToReturn || (confirms && !cancels && !changesDraft(state.draft, heard)))
+  const tooLate = saysYes && state.draft.date && state.draft.slot ? checkSlot(state.draft.date, state.draft.slot, now) : null
+  const agreed = saysYes && !tooLate && context.sawQuestion !== false
 
   if (is('opt_out')) {
     const writes = agreed ? draftWrites(state.draft) : []
@@ -114,6 +118,14 @@ export async function decide(previous: AgentState, heard: Understanding, context
   if (asksForOffer) say.push({ key: 'no_offer' })
 
   if (agreed) return result('active', draftWrites(state.draft))
+  if (tooLate) {
+    delete state.draft.date
+    delete state.draft.slot
+    state.awaiting = 'slot'
+    say.push(timeProblem(tooLate))
+    return result('active')
+  }
+  if (saysYes) return propose()
 
   if (cancels) {
     if (!brand.allowedActions.includes('rto')) return handOff('Customer wants to cancel')

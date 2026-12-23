@@ -11,7 +11,7 @@ const StartBody = z.object({
   reason: z.enum(['CUSTOMER_NOT_REACHABLE', 'ADDRESS_ISSUE', 'COD_NOT_READY', 'CUSTOMER_REFUSED', 'FUTURE_DELIVERY_REQUESTED']),
   language: z.enum(['en', 'hi', 'ta']),
 })
-const MessageBody = z.object({ text: z.string().trim().min(1).max(1000) })
+const MessageBody = z.object({ text: z.string().trim().min(1).max(1000), id: z.uuid().optional() })
 
 const TRIALS_PER_MINUTE = 12
 const MESSAGES_PER_MINUTE = 20
@@ -83,7 +83,8 @@ export function chatRoutes(app: FastifyInstance, service: Service, db: Db, liveA
   app.post<{ Params: { token: string } }>('/api/chat/:token/messages', async (request) => {
     const row = byToken(request.params.token)
     limitMessages(row.id)
-    await service.receive(row.id, MessageBody.parse(request.body).text)
+    const { text, id } = MessageBody.parse(request.body)
+    await service.receive(row.id, text, id)
     return { ok: true }
   })
 }

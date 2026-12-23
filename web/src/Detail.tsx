@@ -59,7 +59,7 @@ const TOOLS: { action: Action; needs: string; name: string; icon: IconName }[] =
   { action: 'rto', needs: 'rto', name: 'Return to brand', icon: 'box' },
 ]
 const SLOTS = ['morning', 'afternoon', 'evening']
-const WRITE_STATUS: Record<string, string> = { confirmed: 'saved', pending: 'waiting for the TMS', rejected: 'refused' }
+const WRITE_STATUS: Record<string, string> = { confirmed: 'saved', pending: 'waiting for the TMS', rejected: 'refused', replaced: 'replaced by a newer choice' }
 const WIDE = '(min-width: 1340px)'
 
 interface Props {

@@ -56,6 +56,12 @@ export interface ServiceOptions {
   quietHours?: { from: number; until: number }
 }
 
+interface CustomerMessage {
+  id: number
+  text: string
+  at: string
+}
+
 export class NotFound extends Error {}
 export class NotAllowed extends Error {}
 
@@ -70,6 +76,10 @@ export const WAITING_SINCE = `(SELECT MAX(e.at) FROM events e WHERE e.account_id
   AND e.type = 'status_changed' AND json_extract(e.detail, '$.to') = 'needs_human')`
 const RULES_ONLY = new LlmReader([])
 const STALE_AFTER_MS = 10 * 60_000
+const UNANSWERED_AFTER_MS = 60_000
+const TELL_DESK_AFTER_MS = 30 * 60_000
+const LONGEST_READ = 2_000
+const SAVE_IS_LATE = 'The TMS has not answered for 30 minutes. The write is still being retried'
 const PINCODE_CACHE_MS = 24 * 60 * 60_000
 export const QUIET_HOURS = { from: 21, until: 8 }
 
@@ -77,6 +87,7 @@ export class Service {
   readonly writeBack: WriteBack
   private readonly clients = new Map<string, TmsClient>()
   private readonly locks = new Map<string, Promise<unknown>>()
+  private readonly stopping = new Set<string>()
 
   constructor(private readonly options: ServiceOptions) {
     this.writeBack = new WriteBack(options.db, options.clock, (id) => this.client(id))
@@ -152,7 +163,9 @@ export class Service {
 
       const brand = brandConfig(ndr.brand)
       const language = allowedLanguage(brand, defaultLanguage(ndr.customer.preferred_language, ndr.address.city))
-      const silent = shipment.opted_out || (source === 'live' && this.isOptedOut(ndr.customer.phone))
+      const optedOut = shipment.opted_out || (source === 'live' && this.isOptedOut(ndr.customer.phone))
+      const alreadyFixed = source === 'live' && shipment.status !== 'NDR'
+      const silent = optedOut || alreadyFixed
       const id = randomUUID()
       const now = this.now().toISOString()
       this.db
@@ -160,11 +173,12 @@ export class Service {
           `INSERT INTO conversations (id, token, account_id, awb, source, simulated, brand, reason_code, status, language, state, attempted_at, opened_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
-        .run(id, randomBytes(16).toString('base64url'), accountId, awb, source, simulated ? 1 : 0, ndr.brand, ndr.reason_code, silent ? 'opted_out' : 'active', language, JSON.stringify(initialState(ndr.reason_code)), ndr.attempted_at, now)
+        .run(id, randomBytes(16).toString('base64url'), accountId, awb, source, simulated ? 1 : 0, ndr.brand, ndr.reason_code, optedOut ? 'opted_out' : alreadyFixed ? 'closed' : 'active', language, JSON.stringify(initialState(ndr.reason_code)), ndr.attempted_at, now)
       if (silent) {
-        this.event(accountId, awb, id, 'not_contacted', 'system', { reason: 'Customer opted out earlier' })
+        this.event(accountId, awb, id, 'not_contacted', 'system', { reason: optedOut ? 'Customer opted out earlier' : `Already fixed in the TMS (${shipment.status})` })
         return { id, messages: [] }
       }
+      if (source === 'live') this.closeOlderChats(accountId, awb, id)
       const says: Say[] = [{ key: 'hello' }, { key: OPENING[ndr.reason_code] ?? 'open_unreachable' }, { key: 'stop_hint' }]
       this.event(accountId, awb, id, 'conversation_opened', 'agent', { language })
       const text = this.speak(id, 'agent', says, language, ndr)
@@ -172,51 +186,148 @@ export class Service {
     })
   }
 
-  receive(conversationId: string, text: string): Promise<string[]> {
-    return this.exclusive(conversationId, async () => {
-      const row = this.conversation(conversationId)
-      const now = this.now().toISOString()
-      const message = this.addMessage(row.id, 'customer', text)
-      this.db
-        .prepare('UPDATE conversations SET last_customer_at = ?, first_reply_at = COALESCE(first_reply_at, ?) WHERE id = ?')
-        .run(now, now, row.id)
-      this.event(row.account_id, row.awb, row.id, 'customer_message', 'customer', {})
+  async receive(conversationId: string, text: string, clientId: string | null = null): Promise<string[]> {
+    const arrivedAt = this.now().toISOString()
+    const saysStop = isOptOut(normalize(text.slice(0, LONGEST_READ)))
+    if (saysStop) this.stopping.add(conversationId)
+    try {
+      return await this.exclusive(conversationId, async () => {
+        const row = this.conversation(conversationId)
+        const known = clientId ? this.unansweredOrDone(row.id, clientId) : undefined
+        if (known?.answered) return []
+        const message = known ?? this.saveCustomerMessage(row, text, arrivedAt, clientId)
+        return this.answer(row.id, message)
+      })
+    } finally {
+      if (saysStop) this.stopping.delete(conversationId)
+    }
+  }
 
-      if (row.status === 'opted_out') return []
-      if (row.handled_by !== 'agent' && !isOptOut(normalize(text))) return []
+  private saveCustomerMessage(row: ConversationRow, text: string, at: string, clientId: string | null): CustomerMessage {
+    const now = this.now().toISOString()
+    const { lastInsertRowid } = this.db
+      .prepare(`INSERT INTO messages (conversation_id, author, text, at, client_id) VALUES (?, 'customer', ?, ?, ?)`)
+      .run(row.id, text, at, clientId)
+    this.db
+      .prepare('UPDATE conversations SET last_customer_at = ?, first_reply_at = COALESCE(first_reply_at, ?) WHERE id = ?')
+      .run(now, now, row.id)
+    this.event(row.account_id, row.awb, row.id, 'customer_message', 'customer', {})
+    return { id: Number(lastInsertRowid), text, at }
+  }
 
+  private unansweredOrDone(conversationId: string, clientId: string): (CustomerMessage & { answered: number }) | undefined {
+    return this.db
+      .prepare(
+        `SELECT m.id, m.text, m.at, EXISTS (SELECT 1 FROM messages r WHERE r.conversation_id = m.conversation_id AND r.id > m.id AND r.author != 'customer') AS answered
+         FROM messages m WHERE m.conversation_id = ? AND m.client_id = ?`,
+      )
+      .get(conversationId, clientId) as (CustomerMessage & { answered: number }) | undefined
+  }
+
+  private async answer(conversationId: string, message: CustomerMessage): Promise<string[]> {
+    const row = this.conversation(conversationId)
+    const text = message.text.slice(0, LONGEST_READ)
+    const saysStop = isOptOut(normalize(text))
+    if (row.status === 'opted_out') return []
+    if (row.handled_by !== 'agent' && !saysStop) return []
+    try {
+      return await this.respond(row, text, message)
+    } catch (error) {
+      log('reply_failed', { conversation: row.id, error })
       const ndr = this.ndr(row)
-      const brand = brandConfig(row.brand)
-      const state = JSON.parse(row.state) as AgentState
-      const tapped = readTap(text, this.chatOptions(row), row.language)
-      const heard = tapped ?? await understand(text, {
-        state,
-        ndr,
-        language: row.language,
-        now: this.now(),
-        reader: row.simulated ? RULES_ONLY : this.options.reader,
-        record: (call) =>
-          this.db
-            .prepare(
-              `INSERT INTO llm_calls (conversation_id, at, model, prompt, output, input_tokens, output_tokens, cost_inr, latency_ms, error)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            )
-            .run(row.id, this.now().toISOString(), call.model, call.prompt, call.output ? JSON.stringify(call.output) : null, call.inputTokens, call.outputTokens, costInr(call.model, call.inputTokens, call.outputTokens, this.options.inrPerUsd), call.latencyMs, call.error),
-      })
-      const language = allowedLanguage(brand, heard.lang)
-      const decision = await decide(state, heard, {
-        now: this.now(),
-        ndr,
-        brand,
-        isServiceable: (pincode) => this.isServiceable(row.account_id, pincode),
-      })
-      this.event(row.account_id, row.awb, row.id, 'understood', 'agent', { intents: [...heard.intents], date: heard.date, slot: heard.slot, by: heard.source, message })
-      await this.carryOut(row, ndr, decision, 'agent')
-      if (row.status === 'needs_human' && decision.status === 'active') Object.assign(decision, { status: 'needs_human', reason: row.status_reason })
-      this.saveDecision(row, decision, language)
-      const reply = this.speak(row.id, 'agent', decision.say, language, ndr)
-      return reply ? [reply] : []
+      if (saysStop) {
+        this.setStatus(this.conversation(row.id), 'opted_out', null)
+        this.rememberOptOut(row, ndr)
+        return []
+      }
+      if (this.mustStaySilent(row.id)) return []
+      this.setStatus(this.conversation(row.id), 'needs_human', 'The agent hit an error while answering')
+      return [this.speak(row.id, 'agent', [{ key: 'handoff' }], row.language, ndr)]
+    }
+  }
+
+  private mustStaySilent(id: string) {
+    const { status, handled_by } = this.conversation(id)
+    return this.stopping.has(id) || status === 'opted_out' || handled_by !== 'agent'
+  }
+
+  private async respond(row: ConversationRow, text: string, message: CustomerMessage): Promise<string[]> {
+    const ndr = this.ndr(row)
+    const brand = brandConfig(row.brand)
+    const state = JSON.parse(row.state) as AgentState
+    const tapped = readTap(text, this.chatOptions(row), row.language)
+    const heard = tapped ?? await understand(text, {
+      state,
+      ndr,
+      language: row.language,
+      now: this.now(),
+      reader: row.simulated ? RULES_ONLY : this.options.reader,
+      record: (call) =>
+        this.db
+          .prepare(
+            `INSERT INTO llm_calls (conversation_id, at, model, prompt, output, input_tokens, output_tokens, cost_inr, latency_ms, error)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          )
+          .run(row.id, this.now().toISOString(), call.model, call.prompt, call.output ? JSON.stringify(call.output) : null, call.inputTokens, call.outputTokens, costInr(call.model, call.inputTokens, call.outputTokens, this.options.inrPerUsd), call.latencyMs, call.error),
     })
+    const optsOut = heard.intents.has('opt_out')
+    if (row.handled_by === 'agent' && this.conversation(row.id).handled_by !== 'agent' && !optsOut) return []
+    const before = this.db
+      .prepare(`SELECT text FROM messages WHERE conversation_id = ? AND author = 'customer' AND id < ? ORDER BY id DESC LIMIT 1`)
+      .get(row.id, message.id) as { text: string } | undefined
+    const language = allowedLanguage(brand, heard.lang)
+    const decision = await decide(state, heard, {
+      sawQuestion: !row.last_agent_at || message.at >= row.last_agent_at,
+      repeated: before !== undefined && normalize(before.text) === normalize(message.text),
+      now: this.now(),
+      ndr,
+      brand,
+      isServiceable: (pincode) => this.isServiceable(row.account_id, pincode),
+    })
+    this.event(row.account_id, row.awb, row.id, 'understood', 'agent', { intents: [...heard.intents], date: heard.date, slot: heard.slot, by: heard.source, message: message.id })
+    await this.carryOut(row, ndr, decision, 'agent')
+    if (row.status === 'needs_human' && decision.status === 'active') Object.assign(decision, { status: 'needs_human', reason: row.status_reason })
+    const silent = !optsOut && this.mustStaySilent(row.id)
+    this.saveDecision(row, decision, language)
+    const reply = silent ? '' : this.speak(row.id, 'agent', decision.say, language, ndr)
+    return reply ? [reply] : []
+  }
+
+  private closeOlderChats(accountId: string, awb: string, newest: string) {
+    const older = this.db
+      .prepare(`SELECT * FROM conversations WHERE account_id = ? AND awb = ? AND id != ? AND source = 'live' AND status = 'active' AND handled_by = 'agent'`)
+      .all(accountId, awb, newest) as ConversationRow[]
+    for (const row of older) this.setStatus(row, 'closed', 'A newer failed attempt has its own chat')
+  }
+
+  private async answerMissed(now: Date) {
+    const missed = this.db
+      .prepare(
+        `SELECT m.id, m.text, m.at, m.conversation_id FROM conversations c JOIN messages m ON m.conversation_id = c.id
+         WHERE c.last_customer_at >= c.last_agent_at AND c.handled_by = 'agent' AND c.source != 'eval' AND c.status NOT IN ('needs_human', 'opted_out')
+         AND m.author = 'customer' AND m.at <= ?
+         AND m.id > (SELECT MAX(a.id) FROM messages a WHERE a.conversation_id = c.id AND a.author != 'customer') ORDER BY m.id`,
+      )
+      .all(new Date(now.getTime() - UNANSWERED_AFTER_MS).toISOString()) as (CustomerMessage & { conversation_id: string })[]
+    for (const message of missed) {
+      if (this.locks.has(message.conversation_id)) continue
+      await this.exclusive(message.conversation_id, async () => {
+        const row = this.conversation(message.conversation_id)
+        const triedBefore = this.db
+          .prepare(`SELECT 1 FROM events WHERE account_id = ? AND awb = ? AND type = 'message_picked_up' AND json_extract(detail, '$.message') = ?`)
+          .get(row.account_id, row.awb, message.id)
+        if (triedBefore) {
+          if (row.status !== 'opted_out') this.setStatus(row, 'needs_human', 'The agent could not answer a message')
+          return
+        }
+        this.event(row.account_id, row.awb, row.id, 'message_picked_up', 'system', { message: message.id })
+        await this.answer(row.id, message)
+      })
+    }
+  }
+
+  async idle() {
+    while (this.locks.size > 0) await Promise.all(this.locks.values())
   }
 
   isQuiet(): boolean {
@@ -228,6 +339,7 @@ export class Service {
   async tick() {
     const now = this.now()
     const quiet = this.isQuiet()
+    await this.answerMissed(now)
     const waiting = this.db
       .prepare(
         `SELECT * FROM conversations WHERE status = 'active' AND handled_by = 'agent' AND source != 'eval'
@@ -270,9 +382,14 @@ export class Service {
     for (const pending of this.writeBack.pending()) {
       if (this.locks.has(pending.conversation_id)) continue
       await this.exclusive(pending.conversation_id, async () => {
-        const outcome = await this.writeBack.send(pending)
-        if (outcome.status === 'pending') return
+        const outcome = await this.exclusive(writeLock(pending), () => this.writeBack.resume(pending.id))
+        if (!outcome) return
         const row = this.conversation(pending.conversation_id)
+        if (outcome.status === 'pending') {
+          const waitedMs = this.now().getTime() - Date.parse(pending.created_at)
+          if (waitedMs >= TELL_DESK_AFTER_MS && row.status === 'active' && row.handled_by === 'agent') this.setStatus(row, 'needs_human', SAVE_IS_LATE)
+          return
+        }
         this.recordOutcome(row, pending, outcome)
         if (row.status === 'opted_out' || pending.action === 'opt-out') return
         const ndr = this.ndr(row)
@@ -282,10 +399,13 @@ export class Service {
           this.applyDone(decision, { action: pending.action, payload: JSON.parse(pending.payload) }, outcome.shipment, ndr)
           this.finish(decision)
         } else {
-          decision.status = 'needs_human'
-          decision.reason = `TMS refused a delayed write: ${outcome.message}`
-          decision.say.push({ key: 'handoff' })
+          this.handleRejection(decision, { action: pending.action, payload: JSON.parse(pending.payload) } as WriteRequest, outcome.code, outcome.message, (status, reason, say) => {
+            decision.status = status
+            decision.reason = reason
+            decision.say.push(...say)
+          })
         }
+        if (row.status === 'needs_human' && row.status_reason !== SAVE_IS_LATE) Object.assign(decision, { status: 'needs_human', reason: row.status_reason })
         this.saveDecision(row, decision, row.language)
         this.speak(row.id, 'agent', decision.say, row.language, ndr)
       })
@@ -314,6 +434,7 @@ export class Service {
       }
       if (write.action === 'opt-out') continue
       if (outcome.status === 'pending') {
+        if (write.action === 'reattempt' || write.action === 'rto') delete decision.state.done.reattempt
         stop('active', 'TMS is not answering. The write will be retried with the same key', [{ key: 'write_delayed' }])
         break
       }
@@ -400,7 +521,7 @@ export class Service {
   private async write(row: ConversationRow, request: WriteRequest, actor: string) {
     const target = { conversationId: row.id, accountId: row.account_id, awb: row.awb }
     this.event(row.account_id, row.awb, row.id, 'write_requested', actor, { action: request.action, ...timeOnly(request) })
-    const outcome = await this.writeBack.execute(target, request, actor)
+    const outcome = await this.exclusive(writeLock(row), () => this.writeBack.execute(target, request, actor))
     this.recordOutcome(row, { action: request.action, payload: JSON.stringify(request.payload), actor }, outcome)
     return outcome
   }
@@ -431,12 +552,12 @@ export class Service {
   private async changedElsewhere(row: ConversationRow): Promise<string | null> {
     if (this.now().getTime() - Date.parse(row.opened_at) < STALE_AFTER_MS) return null
     const ours = this.db
-      .prepare(`SELECT COUNT(*) AS n FROM writes WHERE account_id = ? AND awb = ? AND status = 'confirmed' AND action IN ('reattempt', 'rto')`)
-      .get(row.account_id, row.awb) as { n: number }
-    if (ours.n > 0) return null
+      .prepare(`SELECT DISTINCT action FROM writes WHERE account_id = ? AND awb = ? AND attempts > 0 AND action IN ('reattempt', 'rto')`)
+      .all(row.account_id, row.awb) as { action: 'reattempt' | 'rto' }[]
+    const expected = ['NDR', ...ours.map(({ action }) => (action === 'rto' ? 'RTO_CONFIRMED' : 'REATTEMPT_SCHEDULED'))]
     try {
       const shipment = await this.client(row.account_id).getShipment(row.awb)
-      return shipment.status === 'NDR' ? null : `Shipment was changed outside this chat (${shipment.status})`
+      return expected.includes(shipment.status) ? null : `Shipment was changed outside this chat (${shipment.status})`
     } catch (error) {
       if (error instanceof TmsUnavailable) return null
       throw error
@@ -540,6 +661,9 @@ export class Service {
         this.finish(decision)
         this.saveDecision(row, decision, row.language)
         this.speak(id, `human:${user}`, said, row.language, ndr)
+      } else if (outcome.status === 'pending' && state.done.reattempt && (request.action === 'reattempt' || request.action === 'rto')) {
+        delete state.done.reattempt
+        this.db.prepare('UPDATE conversations SET state = ? WHERE id = ?').run(JSON.stringify(state), id)
       }
       return outcome
     })
@@ -558,7 +682,9 @@ export class Service {
 
   private saveDecision(row: ConversationRow, decision: Decision, language: Lang) {
     this.db.prepare('UPDATE conversations SET state = ?, language = ? WHERE id = ?').run(JSON.stringify(decision.state), language, row.id)
-    this.setStatus(this.conversation(row.id), decision.status, decision.reason ?? null)
+    const current = this.conversation(row.id)
+    if (current.status === 'opted_out' && decision.status !== 'opted_out') return
+    this.setStatus(current, decision.status, decision.reason ?? null)
   }
 
   private setStatus(row: ConversationRow, status: Status, reason: string | null, actor = 'system') {
@@ -571,6 +697,14 @@ export class Service {
       this.db.prepare('INSERT INTO opt_outs VALUES (?, ?) ON CONFLICT DO NOTHING').run(hashPhone(ndr.customer.phone), this.now().toISOString())
     }
     this.event(row.account_id, row.awb, row.id, 'opted_out', 'customer', {})
+    if (row.source !== 'live') return
+    const others = this.db
+      .prepare(
+        `SELECT c.* FROM conversations c JOIN shipments s ON s.account_id = c.account_id AND s.awb = c.awb
+         WHERE c.source = 'live' AND c.id != ? AND c.status != 'opted_out' AND json_extract(s.ndr, '$.customer.phone') = ?`,
+      )
+      .all(row.id, ndr.customer.phone) as ConversationRow[]
+    for (const other of others) this.setStatus(other, 'opted_out', 'Customer said STOP in the chat for another parcel')
   }
 
   private isOptedOut(phone: string) {
@@ -645,6 +779,8 @@ export class Service {
     }
   }
 }
+
+const writeLock = (row: { account_id: string; awb: string }) => `write:${row.account_id}:${row.awb}`
 
 const hashPhone = (phone: string) => createHash('sha256').update(phone).digest('hex')
 

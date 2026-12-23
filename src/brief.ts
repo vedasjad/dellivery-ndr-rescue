@@ -22,6 +22,8 @@ const ADVICE: [RegExp, string, WriteAction | null][] = [
   [/off-topic/, 'Bring them back to the delivery, or finish the case if they do not need anything.', null],
   [/after confirming a return/, 'Check in the TMS if the return can still be stopped before you promise anything.', 'reattempt'],
   [/changed outside/, 'Someone changed this in the TMS. Check what they did before you book anything.', null],
+  [/not answered for 30/, 'Do not book it again. The save keeps retrying and the customer is told when it works. Check the TMS if it is urgent.', null],
+  [/hit an error|could not answer/, 'The agent stopped on this message. Read it and answer the customer yourself.', null],
   [/TMS refused/, 'Correct the detail the TMS refused, then save it again.', 'reattempt'],
 ]
 

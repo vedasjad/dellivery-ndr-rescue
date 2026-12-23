@@ -63,6 +63,19 @@ if (poller && liveAccountId) {
 await app.listen({ port: config.PORT, host: '0.0.0.0' })
 log('listening', { port: config.PORT, models: providers.map((p) => p.model), evalHooks: config.EVAL_HOOKS, polling: poller !== null })
 
+let closing = false
+for (const signal of ['SIGTERM', 'SIGINT'] as const) {
+  process.on(signal, async () => {
+    if (closing) return
+    closing = true
+    log('stopping', { signal })
+    await app.close()
+    await Promise.race([service.idle(), new Promise((resolve) => setTimeout(resolve, 20_000))])
+    db.close()
+    process.exit(0)
+  })
+}
+
 async function liveAccount(db: Db): Promise<string> {
   if (config.TMS_API_KEY) return service.account(config.TMS_API_KEY, 'live')
   const saved = db.prepare(`SELECT id FROM accounts WHERE kind = 'live' ORDER BY created_at LIMIT 1`).get() as { id: string } | undefined

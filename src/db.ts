@@ -5,6 +5,7 @@ export type Db = Database.Database
 export function openDb(path: string): Db {
   const db = new Database(path)
   db.pragma('journal_mode = WAL')
+  db.pragma('synchronous = FULL')
   db.pragma('foreign_keys = ON')
   db.exec(`
     CREATE TABLE IF NOT EXISTS accounts (
@@ -112,6 +113,8 @@ export function openDb(path: string): Db {
   `)
   addColumn(db, 'messages', 'gloss')
   addColumn(db, 'accounts', 'last_sync_at')
+  addColumn(db, 'messages', 'client_id')
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS messages_by_client_id ON messages(conversation_id, client_id)')
   return db
 }
 
