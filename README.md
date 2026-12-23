@@ -101,7 +101,7 @@ All runs use a fake TMS that fails or loses the answer on 15% of calls. A conver
 ## Tests
 
 ```bash
-npm test            # 50 tests against a fake TMS that fails, times out and loses answers
+npm test            # 55 tests against a fake TMS that fails, times out and loses answers
 npm run typecheck
 npm run eval        # 300 sample conversations, rules only, 15% injected TMS faults
 npm run eval -- eval/hard_conversations.jsonl
