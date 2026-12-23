@@ -1,0 +1,93 @@
+export const STATUS: Record<string, string> = {
+  active: 'In progress',
+  needs_human: 'Needs a person',
+  resolved: 'Resolved',
+  closed: 'Closed',
+  opted_out: 'Opted out',
+}
+export const REASON: Record<string, string> = {
+  CUSTOMER_NOT_REACHABLE: 'Not reachable',
+  ADDRESS_ISSUE: 'Address problem',
+  COD_NOT_READY: 'Cash not ready',
+  CUSTOMER_REFUSED: 'Refused',
+  FUTURE_DELIVERY_REQUESTED: 'Asked for later',
+}
+export const LANGUAGE: Record<string, string> = { en: 'English', hinglish: 'Hinglish', hi: 'Hindi', ta: 'Tamil' }
+export const OUTCOME: Record<string, string> = {
+  reattempt: 'New delivery booked',
+  address_updated: 'Address updated',
+  prepaid: 'Payment link sent',
+  rto: 'Return confirmed',
+}
+export const ACTION: Record<string, string> = {
+  reattempt: 'new delivery',
+  address: 'address change',
+  'payment-mode': 'payment link',
+  rto: 'return to brand',
+  'opt-out': 'opt-out',
+}
+
+const IST = 'Asia/Kolkata'
+export const time = (iso: string) => new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: IST })
+export const dayAndTime = (iso: string) =>
+  new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: IST })
+export const day = (date: string) => new Date(`${date}T00:00:00Z`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
+export function ago(iso: string) {
+  const minutes = Math.floor((Date.now() - Date.parse(iso)) / 60_000)
+  if (minutes < 1) return 'now'
+  if (minutes < 60) return `${minutes} min`
+  if (minutes < 1440) return `${Math.floor(minutes / 60)} h`
+  return `${Math.floor(minutes / 1440)} d`
+}
+
+interface TimelineEvent {
+  type: string
+  actor: string
+  detail: Record<string, any>
+}
+
+export function describe({ type, actor, detail }: TimelineEvent): { title: string; note?: string; tone?: 'good' | 'bad' | 'wait' } {
+  const what = ACTION[detail.action] ?? detail.action
+  const slot = detail.date ? `${day(detail.date)}, ${detail.slot}` : undefined
+  switch (type) {
+    case 'delivery_failed':
+      return { title: `Delivery failed: ${REASON[detail.reason] ?? detail.reason}`, note: detail.remark, tone: 'bad' }
+    case 'ndr_received':
+      return { title: 'Failure received from the TMS' }
+    case 'conversation_opened':
+      return { title: `Agent wrote to the customer in ${LANGUAGE[detail.language]}` }
+    case 'not_contacted':
+      return { title: 'Not contacted', note: detail.reason, tone: 'wait' }
+    case 'customer_message':
+      return { title: 'Customer replied' }
+    case 'understood':
+      return {
+        title: `Read as: ${detail.intents.length > 0 ? detail.intents.join(', ').replaceAll('_', ' ') : 'not clear'}`,
+        note: [detail.date && day(detail.date), detail.slot, detail.by === 'llm' ? 'read by the AI model' : 'read by rules'].filter(Boolean).join(' · '),
+      }
+    case 'write_requested':
+      return { title: `Sending ${what} to the TMS`, note: slot }
+    case 'tms_retry':
+      return { title: `TMS did not answer (${detail.reason}), trying again`, note: `${what}, same idempotency key`, tone: 'wait' }
+    case 'write_confirmed':
+      return { title: `TMS confirmed the ${what}`, note: [slot, detail.note].filter(Boolean).join(' · '), tone: 'good' }
+    case 'write_pending':
+      return { title: `TMS is down. The ${what} will be retried`, tone: 'wait' }
+    case 'write_rejected':
+      return { title: `TMS refused the ${what}`, note: detail.reason, tone: 'bad' }
+    case 'reminder_sent':
+      return { title: 'Reminder sent' }
+    case 'status_changed':
+      return { title: `${STATUS[detail.from]} → ${STATUS[detail.to]}`, note: detail.reason ?? undefined, tone: detail.to === 'needs_human' ? 'wait' : undefined }
+    case 'taken_over':
+      return { title: `${actor} took over` }
+    case 'released':
+      return { title: `${actor} gave it back to the agent` }
+    case 'human_message':
+      return { title: `${actor} wrote to the customer` }
+    case 'opted_out':
+      return { title: 'Customer opted out. No more messages', tone: 'bad' }
+    default:
+      return { title: type.replaceAll('_', ' ') }
+  }
+}
