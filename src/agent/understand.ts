@@ -55,6 +55,11 @@ export async function understand(raw: string, context: UnderstandContext): Promi
   if (!reading) return withAddress(rules, 'rules')
   const namedOnlyASlot = rules.slot !== null && rules.date === null
   if (namedOnlyASlot && reading.date === istDate(now)) reading.date = null
+  for (const intent of ['discount', 'refund'] as const) {
+    if (!rules.intents.has(intent)) continue
+    reading.intents.add(intent)
+    reading.intents.delete('confirm')
+  }
   return withAddress(reading, 'llm')
 }
 

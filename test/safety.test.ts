@@ -78,6 +78,15 @@ describe('promises', () => {
     expect(world.tms.writes(world.key)).toHaveLength(0)
   })
 
+  it('does not book when the model reads a yes with a condition as a plain yes', async () => {
+    world = await makeWorld({ provider: new RecordingProvider({ intents: ['confirm'] }) })
+    const { id } = await world.begin()
+    await world.say(id, 'tomorrow morning')
+    const [reply] = await world.say(id, 'theek hai par 100 rs kam karo')
+    expect(reply).toMatch(/discount/i)
+    expect(world.tms.writes(world.key)).toHaveLength(0)
+  })
+
   it('keeps the chosen day when the model wrongly reads a slot change as today', async () => {
     world = await makeWorld({ provider: new RecordingProvider({ intents: ['reschedule'], day_offset: 0, slot: 'evening' }) })
     const { id } = await world.begin()
