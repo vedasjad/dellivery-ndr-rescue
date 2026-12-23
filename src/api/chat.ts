@@ -1,5 +1,8 @@
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
+import { CHAT_UI, type ChatOptions, type Option } from '../agent/options'
+import type { AgentState } from '../agent/policy'
+import { formatDate, formatSlot } from '../agent/replies'
 import type { Db } from '../db'
 import { type ConversationRow, NotAllowed, NotFound, type Service } from '../service'
 import type { NdrEvent } from '../types'
@@ -66,6 +69,11 @@ export function chatRoutes(app: FastifyInstance, service: Service, db: Db, liveA
       item: ndr.items[0]?.name ?? '',
       awb: row.awb,
       language: row.language,
+      amount: ndr.cod_amount,
+      ui: CHAT_UI[row.language],
+      delivery: deliveryState(row),
+      options: withoutMeaning(service.chatOptions(row)),
+      steps: row.source === 'manual' ? stepsOf(db, row) : null,
       optedOut: row.status === 'opted_out',
       withPerson: row.handled_by !== 'agent',
       messages: messages.map((m) => ({ ...m, author: m.author === 'customer' ? 'customer' : m.author === 'agent' ? 'agent' : 'person' })),
@@ -78,4 +86,23 @@ export function chatRoutes(app: FastifyInstance, service: Service, db: Db, liveA
     await service.receive(row.id, MessageBody.parse(request.body).text)
     return { ok: true }
   })
+}
+
+function withoutMeaning(options: ChatOptions | null) {
+  const plain = ({ label, text }: Option) => ({ label, text })
+  return options && { ...options, buttons: options.buttons.map(plain), days: options.days.map((day) => ({ label: day.label, slots: day.slots.map(plain) })) }
+}
+
+function deliveryState(row: ConversationRow) {
+  const { done } = JSON.parse(row.state) as AgentState
+  if (done.rto) return { state: 'returning' as const, when: null }
+  if (done.reattempt) return { state: 'booked' as const, when: `${formatDate(done.reattempt.date, row.language)}, ${formatSlot(done.reattempt.slot, row.language)}` }
+  return { state: done.prepaid ? ('paid' as const) : ('failed' as const), when: null }
+}
+
+function stepsOf(db: Db, row: ConversationRow) {
+  const events = db
+    .prepare('SELECT id, at, type, actor, detail FROM events WHERE account_id = ? AND awb = ? AND (conversation_id = ? OR conversation_id IS NULL) ORDER BY at, id')
+    .all(row.account_id, row.awb, row.id) as { detail: string }[]
+  return events.map((event) => ({ ...event, detail: JSON.parse(event.detail) }))
 }

@@ -43,7 +43,7 @@ export async function understand(raw: string, context: UnderstandContext): Promi
     return { ...reading, lang, address, source }
   }
 
-  const words = parsed.rest.split(' ').filter(Boolean).length
+  const words = parsed.rest.split(' ').filter((word) => /[\p{L}\p{N}]/u.test(word)).length
   const understood = explainsEveryWord(parsed.rest, rules)
   const onlyAddress = address !== null && words <= 2
   const mightHideAddress = awaitingAddress && !address && rules.intents.size === 0

@@ -35,5 +35,5 @@ export interface Understanding {
   address: AddressParts | null
   cancelReason: 'not_ordered' | 'not_wanted' | null
   question: QuestionTopic | null
-  source: 'rules' | 'llm'
+  source: 'rules' | 'llm' | 'tap'
 }

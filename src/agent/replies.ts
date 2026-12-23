@@ -292,6 +292,24 @@ const T = {
     hi: 'नई डिलीवरी अभी बुक नहीं हुई है।',
     ta: 'புதிய டெலிவரி இன்னும் பதிவாகவில்லை.',
   },
+  desk_hello: {
+    en: 'Hi {name}, I am from the {brand} delivery team. I have read your messages and I will help you now.',
+    hinglish: 'Namaste {name}, hum {brand} ki delivery team se hain. Humne aapke messages padh liye hain, ab hum aapki madad karenge.',
+    hi: 'नमस्ते {name}, हम {brand} की डिलीवरी टीम से हैं। हमने आपके संदेश पढ़ लिए हैं, अब हम आपकी मदद करेंगे।',
+    ta: 'வணக்கம் {name}, நான் {brand} டெலிவரி குழுவிலிருந்து பேசுகிறேன். உங்கள் செய்திகளைப் படித்தேன், இப்போது உதவுகிறேன்.',
+  },
+  desk_checking: {
+    en: 'I am checking this with the courier. I will reply here.',
+    hinglish: 'Hum yeh courier se check kar rahe hain. Hum yahin reply karenge.',
+    hi: 'हम यह कूरियर से पता कर रहे हैं। हम यहीं जवाब देंगे।',
+    ta: 'இதை கூரியரிடம் விசாரிக்கிறேன். இங்கேயே பதில் சொல்கிறேன்.',
+  },
+  desk_call: {
+    en: 'May we call you now about this delivery?',
+    hinglish: 'Kya hum is delivery ke baare mein aapko abhi call kar sakte hain?',
+    hi: 'क्या हम इस डिलीवरी के बारे में आपको अभी कॉल कर सकते हैं?',
+    ta: 'இந்த டெலிவரி பற்றி இப்போது உங்களை அழைக்கலாமா?',
+  },
   reminder: {
     en: 'Just one reminder about your {item} from {brand}.',
     hinglish: '{brand} ke {item} ke baare mein ek hi reminder.',

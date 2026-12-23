@@ -80,6 +80,75 @@ describe('ops console', () => {
     for (const type of ['delivery_failed', 'conversation_opened', 'taken_over', 'customer_message', 'write_requested', 'write_confirmed', 'released']) expect(types).toContain(type)
   })
 
+  it('sorts chats into queues and hands out the longest wait first', async () => {
+    for (const awb of ['DLV2', 'DLV3', 'DLV4']) world.tms.addNdr(world.key, makeNdr({ awb, customer: { name: awb, phone: `90000000${awb.slice(3)}1`, preferred_language: 'en' } }))
+    const headers = await signIn()
+    const list = async (queue: string) => (await world.app.inject({ url: `/api/console/conversations?queue=${queue}`, headers })).json()
+    const [first, second, , fixed] = [await world.begin(), await world.begin('live', 'DLV2'), await world.begin('live', 'DLV3'), await world.begin('live', 'DLV4')]
+    await world.say(second.id, 'I want to talk to a person')
+    world.clock.advance(5 * 60_000)
+    await world.say(first.id, 'I already received this order')
+    await world.say(fixed.id, 'tomorrow morning', 'yes')
+
+    const waiting = await list('waiting')
+    expect(waiting.counts).toEqual({ waiting: 2, mine: 0, agent: 1, done: 1, all: 4 })
+    expect(waiting.rows.map((row: { id: string }) => row.id)).toEqual([second.id, first.id])
+    expect(waiting.oldestWaiting).toBe(waiting.rows[0].waiting_since)
+
+    expect((await post('/api/console/next', {}, headers)).json()).toEqual({ id: second.id })
+    expect((await post('/api/console/next', {}, headers)).json()).toEqual({ id: first.id })
+    expect((await post('/api/console/next', {}, headers)).json()).toEqual({ id: null })
+    expect((await list('mine')).counts).toEqual({ waiting: 0, mine: 2, agent: 1, done: 1, all: 4 })
+  })
+
+  it('briefs the person and closes the case with a reason', async () => {
+    const headers = await signIn()
+    const { id } = await world.begin('live')
+    await world.say(id, 'tomorrow morning', 'actually connect me to a person')
+    const path = `/api/console/conversations/${id}`
+    const detail = async () => (await world.app.inject({ url: path, headers })).json()
+    const open = await detail()
+    expect(open).toMatchObject({ status: 'needs_human', waiting_since: expect.any(String), wanted: { date: '2026-12-24', slot: 'morning' } })
+    expect(open.brief.advice).toContain('ask what they need')
+    expect(open.brief.facts).toContainEqual({ name: 'Saved so far', value: 'Nothing yet' })
+    expect(open.bookable.map((day: { date: string }) => day.date)).toEqual(['2026-12-23', '2026-12-24', '2026-12-25', '2026-12-26'])
+
+    expect((await post(`${path}/finish`, { reason: 'Passed to the brand' }, headers)).statusCode).toBe(409)
+    await post(`${path}/take-over`, {}, headers)
+    expect((await post(`${path}/finish`, { reason: 'because' }, headers)).statusCode).toBe(400)
+    const before = (await detail()).messages.length
+    expect((await post(`${path}/finish`, { reason: 'Passed to the brand' }, headers)).statusCode).toBe(200)
+    const closed = await detail()
+    expect(closed).toMatchObject({ status: 'closed', status_reason: 'Passed to the brand', handled_by: 'agent' })
+    expect(closed.messages).toHaveLength(before)
+    expect(world.tms.shipment(world.key, AWB).next_attempt).toBeFalsy()
+  })
+
+  it('keeps a chat with the person who fixed it until they give it back', async () => {
+    const headers = await signIn()
+    const { id } = await world.begin('live')
+    await post(`/api/console/conversations/${id}/take-over`, {}, headers)
+    await post(`/api/console/conversations/${id}/writes`, { action: 'reattempt', date: '2026-12-24', slot: 'evening' }, headers)
+    const counts = async () => (await world.app.inject({ url: '/api/console/conversations', headers })).json().counts
+    expect(await counts()).toMatchObject({ mine: 1, done: 0 })
+    await post(`/api/console/conversations/${id}/release`, {}, headers)
+    expect(await counts()).toMatchObject({ mine: 0, done: 1 })
+  })
+
+  it('shows the desk an English version of what the customer reads', async () => {
+    await world.close()
+    world = await makeWorld({ ndrs: [makeNdr({ customer: { name: 'Kavya Sharma', phone: '9167021521', preferred_language: 'ta' } })] })
+    const headers = await signIn()
+    const { id } = await world.begin()
+    const { messages, replies } = (await world.app.inject({ url: `/api/console/conversations/${id}`, headers })).json()
+    expect(messages[0].text).toMatch(/[\u0b80-\u0bff]/)
+    expect(messages[0].gloss).toMatch(/^[^\u0b80-\u0bff]+$/)
+    await post(`/api/console/conversations/${id}/take-over`, {}, headers)
+    await post(`/api/console/conversations/${id}/messages`, { text: replies[0].text }, headers)
+    const after = (await world.app.inject({ url: `/api/console/conversations/${id}`, headers })).json()
+    expect(after.messages.at(-1)).toMatchObject({ author: 'human:ritu', text: replies[0].text, gloss: replies[0].gloss })
+  })
+
   it('counts contacted, resolved and rescued', async () => {
     world.tms.addNdr(world.key, makeNdr({ awb: 'DLV2', customer: { name: 'A B', phone: '9000000001', preferred_language: 'en' } }))
     const headers = await signIn()
@@ -88,8 +157,10 @@ describe('ops console', () => {
     world.clock.advance(5 * 60_000)
     await world.say(a.id, 'tomorrow morning', 'yes')
     const metrics = (await world.app.inject({ url: '/api/console/metrics', headers })).json()
-    expect(metrics.total).toMatchObject({ contacted: 2, replied: 1, resolved: 1, rescued: 1 })
+    expect(metrics.total).toMatchObject({ contacted: 2, replied: 1, resolved: 1, rescued: 1, in_time: 0, late_from_tms: 2, waiting: 0 })
     expect(Math.round(metrics.medianMinutes)).toBe(5)
+    world.db.prepare(`UPDATE conversations SET simulated = 1 WHERE awb = 'DLV2'`).run()
+    expect((await world.app.inject({ url: '/api/console/metrics?source=real', headers })).json().total).toMatchObject({ contacted: 1, rescued: 1 })
   })
 })
 
@@ -101,6 +172,13 @@ describe('customer chat', () => {
     const chat = await world.app.inject({ url: `/api/chat/${token}` })
     expect(chat.json().messages).toHaveLength(1)
     expect(chat.body).not.toContain('9167021521')
+  })
+
+  it('shows what the agent does only in demo chats', async () => {
+    world.tms.addNdr(world.key, makeNdr({ awb: 'DLV2', customer: { name: 'A B', phone: '9000000001', preferred_language: 'en' } }))
+    const chat = async (id: string) => (await world.app.inject({ url: `/api/chat/${world.service.conversation(id).token}` })).json()
+    expect((await chat((await world.begin('manual')).id)).steps.length).toBeGreaterThan(0)
+    expect((await chat((await world.begin('live', 'DLV2')).id)).steps).toBeNull()
   })
 })
 

@@ -55,7 +55,8 @@ export function openDb(path: string): Db {
       conversation_id TEXT NOT NULL REFERENCES conversations(id),
       author TEXT NOT NULL,
       text TEXT NOT NULL,
-      at TEXT NOT NULL
+      at TEXT NOT NULL,
+      gloss TEXT
     );
     CREATE INDEX IF NOT EXISTS messages_by_conversation ON messages(conversation_id, id);
     CREATE TABLE IF NOT EXISTS events (
@@ -109,5 +110,7 @@ export function openDb(path: string): Db {
       error TEXT
     );
   `)
+  const columns = db.pragma('table_info(messages)') as { name: string }[]
+  if (!columns.some((column) => column.name === 'gloss')) db.exec('ALTER TABLE messages ADD COLUMN gloss TEXT')
   return db
 }

@@ -4,9 +4,11 @@ import { istDate, istHour } from './agent/dates'
 import { costInr, LlmReader } from './agent/llm'
 import { type AgentState, confirmation, type Decision, decide, formatAddress, initialState, openSlots, type Status } from './agent/policy'
 import { formatDate, formatSlot, joinOr, render, type ReplyKey, type Say, type Vars } from './agent/replies'
+import { type ChatOptions, optionsFor, readTap } from './agent/options'
 import { isOptOut, promisesMoney } from './agent/rules'
 import { understand } from './agent/understand'
 import { normalize } from './agent/language'
+import { DESK_REPLIES } from './brief'
 import { allowedLanguage, brandConfig } from './brands'
 import type { Clock } from './clock'
 import type { Db } from './db'
@@ -64,6 +66,8 @@ const OPENING: Record<string, ReplyKey> = {
   FUTURE_DELIVERY_REQUESTED: 'open_future',
   CUSTOMER_REFUSED: 'open_refused',
 }
+export const WAITING_SINCE = `(SELECT MAX(e.at) FROM events e WHERE e.account_id = c.account_id AND e.awb = c.awb AND e.conversation_id = c.id
+  AND e.type = 'status_changed' AND json_extract(e.detail, '$.to') = 'needs_human')`
 const RULES_ONLY = new LlmReader([])
 const STALE_AFTER_MS = 10 * 60_000
 const PINCODE_CACHE_MS = 24 * 60 * 60_000
@@ -162,9 +166,8 @@ export class Service {
         return { id, messages: [] }
       }
       const says: Say[] = [{ key: 'hello' }, { key: OPENING[ndr.reason_code] ?? 'open_unreachable' }, { key: 'stop_hint' }]
-      const text = this.compose(says, language, ndr)
       this.event(accountId, awb, id, 'conversation_opened', 'agent', { language })
-      this.addMessage(id, 'agent', text)
+      const text = this.speak(id, 'agent', says, language, ndr)
       return { id, messages: [text] }
     })
   }
@@ -173,7 +176,7 @@ export class Service {
     return this.exclusive(conversationId, async () => {
       const row = this.conversation(conversationId)
       const now = this.now().toISOString()
-      this.addMessage(row.id, 'customer', text)
+      const message = this.addMessage(row.id, 'customer', text)
       this.db
         .prepare('UPDATE conversations SET last_customer_at = ?, first_reply_at = COALESCE(first_reply_at, ?) WHERE id = ?')
         .run(now, now, row.id)
@@ -185,7 +188,8 @@ export class Service {
       const ndr = this.ndr(row)
       const brand = brandConfig(row.brand)
       const state = JSON.parse(row.state) as AgentState
-      const heard = await understand(text, {
+      const tapped = readTap(text, this.chatOptions(row), row.language)
+      const heard = tapped ?? await understand(text, {
         state,
         ndr,
         language: row.language,
@@ -206,13 +210,11 @@ export class Service {
         brand,
         isServiceable: (pincode) => this.isServiceable(row.account_id, pincode),
       })
-      this.event(row.account_id, row.awb, row.id, 'understood', 'agent', { intents: [...heard.intents], date: heard.date, slot: heard.slot, by: heard.source })
+      this.event(row.account_id, row.awb, row.id, 'understood', 'agent', { intents: [...heard.intents], date: heard.date, slot: heard.slot, by: heard.source, message })
       await this.carryOut(row, ndr, decision, 'agent')
       this.saveDecision(row, decision, language)
-      const reply = this.compose(decision.say, language, ndr)
-      if (!reply) return []
-      this.addMessage(row.id, 'agent', reply)
-      return [reply]
+      const reply = this.speak(row.id, 'agent', decision.say, language, ndr)
+      return reply ? [reply] : []
     })
   }
 
@@ -253,7 +255,7 @@ export class Service {
     else says.push({ key: OPENING[row.reason_code] ?? 'open_unreachable' })
     this.db.prepare('UPDATE conversations SET reminded_at = ? WHERE id = ?').run(this.now().toISOString(), id)
     this.event(row.account_id, row.awb, id, 'reminder_sent', 'agent', {})
-    this.addMessage(id, 'agent', this.compose(says, row.language, ndr))
+    this.speak(id, 'agent', says, row.language, ndr)
   }
 
   private giveUp(id: string) {
@@ -284,7 +286,7 @@ export class Service {
           decision.say.push({ key: 'handoff' })
         }
         this.saveDecision(row, decision, row.language)
-        this.addMessage(row.id, 'agent', this.compose(decision.say, row.language, ndr))
+        this.speak(row.id, 'agent', decision.say, row.language, ndr)
       })
     }
   }
@@ -476,8 +478,42 @@ export class Service {
     if (row.status === 'opted_out') throw new NotAllowed('This customer opted out. They must not be messaged.')
     if (row.handled_by !== user) throw new NotAllowed('Take over the conversation first.')
     if (promisesMoney(text)) throw new NotAllowed('Not sent. Brands do not allow offers of refunds, discounts or free delivery.')
-    this.addMessage(id, `human:${user}`, text)
+    const gloss = this.deskReplies(row).find((reply) => reply.text === text)?.gloss ?? null
+    this.addMessage(id, `human:${user}`, text, gloss)
     this.event(row.account_id, row.awb, id, 'human_message', user, {})
+  }
+
+  deskReplies(row: ConversationRow) {
+    const ndr = this.ndr(row)
+    return DESK_REPLIES.map(({ key, label }) => {
+      const says: Say[] = [{ key, vars: key === 'ask_day_slot' ? { days: this.dayList() } : undefined }]
+      return { label, text: this.compose(says, row.language, ndr), gloss: this.compose(says, 'en', ndr) }
+    })
+  }
+
+  takeNext(user: string): string | null {
+    const next = this.db
+      .prepare(
+        `SELECT c.id FROM conversations c WHERE c.status = 'needs_human' AND c.handled_by = 'agent' AND c.source != 'eval'
+         ORDER BY ${WAITING_SINCE} LIMIT 1`,
+      )
+      .get() as { id: string } | undefined
+    if (!next) return null
+    this.takeOver(next.id, user)
+    return next.id
+  }
+
+  finishCase(id: string, user: string, reason: string) {
+    const row = this.conversation(id)
+    if (row.status === 'opted_out') throw new NotAllowed('This customer opted out. The case is already finished.')
+    if (row.handled_by !== user) throw new NotAllowed('Take over the conversation first.')
+    this.setStatus(row, 'closed', reason, user)
+    this.db.prepare(`UPDATE conversations SET handled_by = 'agent' WHERE id = ?`).run(id)
+  }
+
+  chatOptions(row: ConversationRow): ChatOptions | null {
+    if (row.handled_by !== 'agent' || row.status === 'opted_out' || row.status === 'closed' || row.status === 'needs_human') return null
+    return optionsFor(JSON.parse(row.state) as AgentState, this.ndr(row), brandConfig(row.brand), row.language, this.now())
   }
 
   async humanWrite(id: string, user: string, request: WriteRequest) {
@@ -491,10 +527,10 @@ export class Service {
       if (outcome.status === 'confirmed') {
         const decision: Decision = { state, say: [], writes: [], status: 'resolved' }
         this.applyDone(decision, request, outcome.shipment, ndr)
-        const text = this.compose(decision.say, row.language, ndr)
+        const said = [...decision.say]
         this.finish(decision)
         this.saveDecision(row, decision, row.language)
-        if (text) this.addMessage(id, `human:${user}`, text)
+        this.speak(id, `human:${user}`, said, row.language, ndr)
       }
       return outcome
     })
@@ -516,9 +552,9 @@ export class Service {
     this.setStatus(this.conversation(row.id), decision.status, decision.reason ?? null)
   }
 
-  private setStatus(row: ConversationRow, status: Status, reason: string | null) {
+  private setStatus(row: ConversationRow, status: Status, reason: string | null, actor = 'system') {
     this.db.prepare('UPDATE conversations SET status = ?, status_reason = ? WHERE id = ?').run(status, reason, row.id)
-    if (status !== row.status) this.event(row.account_id, row.awb, row.id, 'status_changed', 'system', { from: row.status, to: status, reason })
+    if (status !== row.status) this.event(row.account_id, row.awb, row.id, 'status_changed', actor, { from: row.status, to: status, reason })
   }
 
   private rememberOptOut(row: ConversationRow, ndr: NdrEvent) {
@@ -536,11 +572,19 @@ export class Service {
     return (this.db.prepare(`SELECT text FROM messages WHERE conversation_id = ? AND author = 'agent' ORDER BY id`).all(id) as { text: string }[]).map((m) => m.text)
   }
 
-  private addMessage(id: string, author: string, text: string) {
-    if (!text) return
+  private speak(id: string, author: string, says: Say[], lang: Lang, ndr: NdrEvent): string {
+    const text = this.compose(says, lang, ndr)
+    if (text) this.addMessage(id, author, text, lang === 'en' ? null : this.compose(says, 'en', ndr))
+    return text
+  }
+
+  private addMessage(id: string, author: string, text: string, gloss: string | null = null): number {
     const at = this.now().toISOString()
-    this.db.prepare('INSERT INTO messages (conversation_id, author, text, at) VALUES (?, ?, ?, ?)').run(id, author, text, at)
+    const { lastInsertRowid } = this.db
+      .prepare('INSERT INTO messages (conversation_id, author, text, at, gloss) VALUES (?, ?, ?, ?, ?)')
+      .run(id, author, text, at, gloss)
     if (author !== 'customer') this.db.prepare('UPDATE conversations SET last_agent_at = ? WHERE id = ?').run(at, id)
+    return Number(lastInsertRowid)
   }
 
   private event(accountId: string, awb: string, conversationId: string | null, type: string, actor: string, detail: object, at?: string) {
