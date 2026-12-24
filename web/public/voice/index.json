@@ -1,0 +1,972 @@
+{
+ "about.any": {
+  "en": "3ce18c54c4-f23852bc",
+  "hi": "e7286d08af-9b9f1816",
+  "ta": "51fea27464-e0917d6e"
+ },
+ "about.cotton-t-shirt": {
+  "en": "f88861cdab-79b72f75",
+  "hi": "436d8645e3-9470fed0",
+  "ta": "872264ed96-98aa3702"
+ },
+ "about.face-wash": {
+  "en": "cd5ba02ac6-94864247",
+  "hi": "e5a58c21dc-7d26c274",
+  "ta": "f2ce85c837-79380adc"
+ },
+ "about.kurta": {
+  "en": "f9959865aa-108a496e",
+  "hi": "957ef2ae78-3e37c08a",
+  "ta": "aa10001a80-98013e44"
+ },
+ "about.lipstick": {
+  "en": "94c913b2b8-f55db373",
+  "hi": "e690d6a739-677e30dd",
+  "ta": "8af2261d31-31eb9b65"
+ },
+ "about.pillow": {
+  "en": "068ae5aa49-5e0c88a2",
+  "hi": "dff350952e-51560928",
+  "ta": "ff6c59b8f4-4390af7e"
+ },
+ "about.trimmer": {
+  "en": "73c37c698a-aac80797",
+  "hi": "facc13f01d-e252e88f",
+  "ta": "831afd1ce0-89a845d8"
+ },
+ "about.wireless-earbuds": {
+  "en": "e278b88fab-0f61cf72",
+  "hi": "d2d82579f2-10af3e55",
+  "ta": "306118e9db-0a7b98c3"
+ },
+ "address_saved": {
+  "en": "fc4c91882b-d30932a1",
+  "hi": "4e8c56f2ee-e9ccb6db",
+  "ta": "c0946e3395-4e258ae6"
+ },
+ "all_set": {
+  "en": "ecad99dd93-25485478",
+  "hi": "1c7124514f-34fc3d50",
+  "ta": "e3505b55e3-0bfc313d"
+ },
+ "amount.1049": {
+  "en": "239a3815c7-edbb963a",
+  "hi": "718325bb13-9653017b",
+  "ta": "18f9414589-43704353"
+ },
+ "amount.1099": {
+  "en": "96d8dba46e-d0e2a5fc",
+  "hi": "3670963675-716d130d",
+  "ta": "6a4048fe25-a39ac2f4"
+ },
+ "amount.1149": {
+  "en": "8d69ea8994-6dcd7389",
+  "hi": "1a199eae86-e8cc5a56",
+  "ta": "82ed6c1ea6-b743384c"
+ },
+ "amount.1199": {
+  "en": "c87bbdb895-162da42c",
+  "hi": "c6c79795f0-9c47d318",
+  "ta": "6aba6b32af-c38525d0"
+ },
+ "amount.1249": {
+  "en": "738f2fd542-e7514ce3",
+  "hi": "f60bdb8203-49b11f55",
+  "ta": "446ece9d91-3e0348f0"
+ },
+ "amount.1299": {
+  "en": "857ae31f41-1cfc4604",
+  "hi": "f3d27d3cee-4382f8b5",
+  "ta": "0640a2b1ae-3410574d"
+ },
+ "amount.1349": {
+  "en": "442292e61f-3253ab66",
+  "hi": "aa96346111-78392a10",
+  "ta": "8e9c679f70-98ca7dd0"
+ },
+ "amount.1399": {
+  "en": "9e1f296dfa-525c6c78",
+  "hi": "f67daf4274-6ee33ca4",
+  "ta": "1f62772f2a-2650cda6"
+ },
+ "amount.1449": {
+  "en": "361743fdbe-be99323d",
+  "hi": "b92c19b5a7-4089b4df",
+  "ta": "075582cf73-301517fe"
+ },
+ "amount.1499": {
+  "en": "ece9dc2024-b9f5d431",
+  "hi": "6684de0577-7a61b67f",
+  "ta": "ef637a6298-428121e2"
+ },
+ "amount.1549": {
+  "en": "b0cf04f0dc-a7907d31",
+  "hi": "0a93de06a0-9a138275",
+  "ta": "1ec8b1a146-fe5adfc9"
+ },
+ "amount.1599": {
+  "en": "72f552ceef-0e03a13b",
+  "hi": "25e42c93d8-eee30563",
+  "ta": "e7f8566f82-0d60cf1c"
+ },
+ "amount.1649": {
+  "en": "392371808c-d2108a26",
+  "hi": "3e3f11625e-1e1c1e09",
+  "ta": "217c80c068-ee8fb13e"
+ },
+ "amount.1699": {
+  "en": "02aa5b604b-b6320364",
+  "hi": "cca8574dbc-a0c4004f",
+  "ta": "d381ad8019-25028a24"
+ },
+ "amount.1749": {
+  "en": "7501edb6d3-47afe605",
+  "hi": "dd8228b94d-1e52e502",
+  "ta": "42896828e5-e7359ab8"
+ },
+ "amount.1799": {
+  "en": "4b42c9fc72-5f598438",
+  "hi": "2a797cf9e3-8f30e7cb",
+  "ta": "646ff47fa6-924c59dd"
+ },
+ "amount.1849": {
+  "en": "878f1a3adc-b2278c93",
+  "hi": "5a5e361097-8153b1d3",
+  "ta": "28cbd9c5fb-f6c61c7a"
+ },
+ "amount.1899": {
+  "en": "f537401201-dcbc7218",
+  "hi": "711a4fb925-90e7bbd5",
+  "ta": "373c325b75-a7df0d4c"
+ },
+ "amount.1949": {
+  "en": "b3715e7b0c-32d3f40b",
+  "hi": "a422c3bd77-2c8cf0e9",
+  "ta": "03bd31e33b-ca4e50f5"
+ },
+ "amount.199": {
+  "en": "b85cf9767e-eb6ebfc5",
+  "hi": "0a7fb0455c-34f5b8ea",
+  "ta": "64285fc08e-3a8ce176"
+ },
+ "amount.249": {
+  "en": "0c45988a85-7fa320d6",
+  "hi": "547283768b-d7bac8d2",
+  "ta": "883760fe23-d1a98f49"
+ },
+ "amount.299": {
+  "en": "3a3e5cc797-7d84d289",
+  "hi": "33174d3ae0-2ca3a065",
+  "ta": "6d590dd08b-81c6ab58"
+ },
+ "amount.349": {
+  "en": "6ee2779240-cc54f37d",
+  "hi": "cc5958358b-669f29b1",
+  "ta": "55559fc884-78ce0dcf"
+ },
+ "amount.399": {
+  "en": "78394b391a-fc00d184",
+  "hi": "5001461f38-3814d93d",
+  "ta": "08095f5a77-3c662f6d"
+ },
+ "amount.449": {
+  "en": "f76e3438e4-c573b6cc",
+  "hi": "7b5c4db884-23eb87b2",
+  "ta": "5c67e16d7f-5887d5d1"
+ },
+ "amount.499": {
+  "en": "0876dff6c7-100b038b",
+  "hi": "912df80037-b722ed49",
+  "ta": "e564f88f95-9f98f1db"
+ },
+ "amount.549": {
+  "en": "87d3e64d5e-804f119b",
+  "hi": "b9b3f892a0-b4b09b56",
+  "ta": "baa182e77d-e7c33c5f"
+ },
+ "amount.599": {
+  "en": "3517309c48-35906739",
+  "hi": "5b895219da-dd5860d4",
+  "ta": "3542c83d28-63b9dd55"
+ },
+ "amount.649": {
+  "en": "97eaeb5f3a-0b407b7f",
+  "hi": "108cf01465-7f2fc806",
+  "ta": "fdd66f1107-ba68bf74"
+ },
+ "amount.699": {
+  "en": "d0de42370f-f31069da",
+  "hi": "5ede8c19df-e42c1f76",
+  "ta": "c191b68742-69a9178a"
+ },
+ "amount.749": {
+  "en": "96e19260f3-15e431f2",
+  "hi": "dc7d3b108b-5ec8f756",
+  "ta": "d4be2143e6-8b241395"
+ },
+ "amount.799": {
+  "en": "d1b1cb132a-705c80cc",
+  "hi": "22bb22d467-e8a3c3e1",
+  "ta": "67a944695c-8022c28b"
+ },
+ "amount.849": {
+  "en": "9cb5d3daa9-9288e53c",
+  "hi": "20df70d167-4fcda8cf",
+  "ta": "12b11d2b53-5d173666"
+ },
+ "amount.899": {
+  "en": "82be1068a0-f0dc4a7d",
+  "hi": "d73311dcc1-86ee0808",
+  "ta": "c374b5f1fc-8a7d082e"
+ },
+ "amount.949": {
+  "en": "8fb77f8260-7c2c5f8f",
+  "hi": "9cb20c4371-086377ce",
+  "ta": "dc5559f426-f9bf3ba5"
+ },
+ "amount.999": {
+  "en": "9f85b57481-e22f4b7b",
+  "hi": "e8088155c9-5af307f5",
+  "ta": "29f36ddccb-db522504"
+ },
+ "amount_on_screen": {
+  "en": "20711e8fab-18a9546d",
+  "hi": "66af1b5429-db5fce25",
+  "ta": "6928e1bb9b-05231499"
+ },
+ "are_you_there": {
+  "en": "b90b55ce24-6175f4cd",
+  "hi": "620716169c-f0dd99ef",
+  "ta": "e3ece0cbf8-e26e2eaf"
+ },
+ "ask_day.afternoon": {
+  "en": "679c028214-a4ed13aa",
+  "hi": "e13082ce13-99e1bcfa",
+  "ta": "1d0db9d4be-51d78c95"
+ },
+ "ask_day.evening": {
+  "en": "51f9f0bafe-15c41c27",
+  "hi": "2a9efbfd91-69a1866c",
+  "ta": "e4909f85bd-7ea9d69d"
+ },
+ "ask_day.morning": {
+  "en": "90037d1d61-c737efea",
+  "hi": "d667cac03b-0edf2684",
+  "ta": "6c388c3d19-76fa5a75"
+ },
+ "ask_slot.fri.afternoon-evening": {
+  "en": "0f89132c20-ba2b7c54",
+  "hi": "66ca941aea-4ddb8a29",
+  "ta": "a8fef21b0b-9d2fbda7"
+ },
+ "ask_slot.fri.evening": {
+  "en": "b39bb1426a-e905cb32",
+  "hi": "125530562e-1f801c9e",
+  "ta": "47a34ff3a9-67868a7f"
+ },
+ "ask_slot.fri.morning-afternoon-evening": {
+  "en": "62d6e5de54-3aef7103",
+  "hi": "bbc9471a53-cdb8e6fb",
+  "ta": "64d46c9833-b7c3cec1"
+ },
+ "ask_slot.mon.afternoon-evening": {
+  "en": "a712faba88-4d01dbbe",
+  "hi": "acb9b52c09-21ea4325",
+  "ta": "9775ef9988-ae7c006b"
+ },
+ "ask_slot.mon.evening": {
+  "en": "a9e6aa5681-f162d68c",
+  "hi": "6598046664-c28b0ac5",
+  "ta": "e16c688c9b-5cb19a90"
+ },
+ "ask_slot.mon.morning-afternoon-evening": {
+  "en": "7f8b70e80b-84b53590",
+  "hi": "52bf63bd25-4009a6f0",
+  "ta": "6051d62228-5948930d"
+ },
+ "ask_slot.sat.afternoon-evening": {
+  "en": "ff12f84e09-aa4832b8",
+  "hi": "d5e38ebc79-27f4d793",
+  "ta": "2b139f5c84-683729f7"
+ },
+ "ask_slot.sat.evening": {
+  "en": "8ece442393-a3d54357",
+  "hi": "5be4c65ad3-4fb97b63",
+  "ta": "27e1998315-226e6646"
+ },
+ "ask_slot.sat.morning-afternoon-evening": {
+  "en": "77db195fc8-d0950b33",
+  "hi": "b82e455fe8-f0c4ecdb",
+  "ta": "ef1512f457-80a04eb5"
+ },
+ "ask_slot.thu.afternoon-evening": {
+  "en": "c53d70eb92-c4db5b1c",
+  "hi": "6dbb18d5e4-78ef64be",
+  "ta": "f1d0b6e7b6-866f0607"
+ },
+ "ask_slot.thu.evening": {
+  "en": "2afa921f2d-8cdb9baf",
+  "hi": "cc48e2d2cd-f44f3ac9",
+  "ta": "dc257cf0e8-87fa8ef7"
+ },
+ "ask_slot.thu.morning-afternoon-evening": {
+  "en": "e70f301932-4268212d",
+  "hi": "3f221c5dc9-3de788b5",
+  "ta": "0953daff0e-a0d04171"
+ },
+ "ask_slot.tue.afternoon-evening": {
+  "en": "e42f861b51-557ebd29",
+  "hi": "599028be6f-7b2d28ac",
+  "ta": "35f7885f7f-48ca49ee"
+ },
+ "ask_slot.tue.evening": {
+  "en": "cde2d24e78-c93baedd",
+  "hi": "80fc754815-9760f1bd",
+  "ta": "686f213639-4059ee63"
+ },
+ "ask_slot.tue.morning-afternoon-evening": {
+  "en": "36ad46a565-8c24b7e2",
+  "hi": "c6caaaabd7-f9930cc9",
+  "ta": "ad720b611c-9cbfaa8e"
+ },
+ "ask_slot.wed.afternoon-evening": {
+  "en": "dd9c7a0fb3-1d9ca623",
+  "hi": "d2839c279b-5377175c",
+  "ta": "e8419b4c8f-7803445b"
+ },
+ "ask_slot.wed.evening": {
+  "en": "37c98cdac8-d32cd95a",
+  "hi": "e7253eed0e-a36abd61",
+  "ta": "5faadf1a72-0aa6134a"
+ },
+ "ask_slot.wed.morning-afternoon-evening": {
+  "en": "7a46bb7db2-bbf663ad",
+  "hi": "a52d58c0e8-3a46d3a0",
+  "ta": "82c2e0e903-d7c94751"
+ },
+ "bad_pincode": {
+  "en": "aca64f52cb-3cd94d13",
+  "hi": "58010b2028-16c875f7",
+  "ta": "c3ef89af00-6ebbce52"
+ },
+ "booked": {
+  "en": "b320e47267-4b5c156b",
+  "hi": "f1bd2c1443-6e680d7c",
+  "ta": "d56c03a24a-db56a13d"
+ },
+ "brand.any": {
+  "en": "a03a1fa669-e4ccd754",
+  "hi": "85b9073dad-e6491488",
+  "ta": "0fb1a43f37-e3daf579"
+ },
+ "brand.bewakoof": {
+  "en": "219e23170e-69d33464",
+  "hi": "7663907733-158e21a5",
+  "ta": "3f88c4c542-4ec6943e"
+ },
+ "brand.boat": {
+  "en": "0793a5c4c4-afd1637e",
+  "hi": "f16bf00587-d84f7c74",
+  "ta": "55c033e9d1-dd77d3a3"
+ },
+ "brand.bombay-shaving-co": {
+  "en": "0e87fef577-31e3329a",
+  "hi": "ee652a54b4-909e9901",
+  "ta": "28d2a8725d-f18c6315"
+ },
+ "brand.lenskart-lite": {
+  "en": "0dd40a09d2-32b4a3c6",
+  "hi": "19418f1a52-2e7785bf",
+  "ta": "610f828347-908495be"
+ },
+ "brand.mamaearth": {
+  "en": "a953a315c8-8d2eb225",
+  "hi": "372b6e80ac-1334eb07",
+  "ta": "66d68d5ded-43b909ba"
+ },
+ "brand.plum": {
+  "en": "e970cca342-3a6a124b",
+  "hi": "9bee12e0c9-8a90ee09",
+  "ta": "1071b5606e-e1ff97d8"
+ },
+ "brand.snitch": {
+  "en": "e694ccf06d-543c22ea",
+  "hi": "68ff22d74c-fddbe097",
+  "ta": "04c48e9f4a-d66a9238"
+ },
+ "brand.sugar-cosmetics": {
+  "en": "9270535a7a-319cf59d",
+  "hi": "298d353506-a2a843b6",
+  "ta": "df940d0094-a0a8c55e"
+ },
+ "brand.the-souled-store": {
+  "en": "50f4bd71ea-6d4a4c78",
+  "hi": "ea81daf00f-41f65ffb",
+  "ta": "d134082f1d-8ea3b96a"
+ },
+ "brand.wakefit": {
+  "en": "a434140f9e-62e38922",
+  "hi": "d9d46058df-4508f9a9",
+  "ta": "fccc730e53-2995b4b5"
+ },
+ "bye": {
+  "en": "f21995f8f9-e1d4bf09",
+  "hi": "b5e88d7ffc-fa440c83",
+  "ta": "d364fb117b-e01c3345"
+ },
+ "bye_chat": {
+  "en": "73067f4a30-8266fc22",
+  "hi": "dd443e1064-cd48ef2c",
+  "ta": "efa924c6a7-91262770"
+ },
+ "check_address": {
+  "en": "0f6b677e53-3946abad",
+  "hi": "5dd0225411-a9fdb6b2",
+  "ta": "ecd6d7722d-bfdb7a76"
+ },
+ "day_passed": {
+  "en": "22669fa5e2-10813b7d",
+  "hi": "80d886c1b4-fe126110",
+  "ta": "563cf6d450-bd7033bb"
+ },
+ "days.fri-sat": {
+  "en": "c73e2b05db-a868e364",
+  "hi": "2f10e3b92f-fd7b41d1",
+  "ta": "176226036b-feb15988"
+ },
+ "days.fri-sat-mon": {
+  "en": "29b430e741-045d483b",
+  "hi": "ef65d0c876-8d948e77",
+  "ta": "61d30ed966-95b69995"
+ },
+ "days.mon-tue": {
+  "en": "116bdddb97-fa05f725",
+  "hi": "5337701f41-9f456ee1",
+  "ta": "730279b5b4-2d5c7a4f"
+ },
+ "days.mon-tue-wed": {
+  "en": "a7a745e4ce-10e0a274",
+  "hi": "18375489fd-cc59ef15",
+  "ta": "948bce15df-06f14445"
+ },
+ "days.mon-tue-wed-thu": {
+  "en": "539f3708b6-ce35e1ef",
+  "hi": "63841b5d4e-30ca5a02",
+  "ta": "fd4d6185dd-8b6b728d"
+ },
+ "days.sat-mon": {
+  "en": "971ba59ac7-f28ffd5f",
+  "hi": "1ffdf983f2-85fd087c",
+  "ta": "1b8fae9cc8-661a4e9d"
+ },
+ "days.sat-mon-tue": {
+  "en": "3a32640ca3-68062c3e",
+  "hi": "74105ab203-20a488f4",
+  "ta": "f3466acff3-03e73fb3"
+ },
+ "days.thu-fri-sat": {
+  "en": "35860f40bb-3844b4d2",
+  "hi": "75dda5fa74-b2f93cee",
+  "ta": "a6905d1641-4ad9b97b"
+ },
+ "days.tue-wed-thu": {
+  "en": "e9c467544a-3dee2a25",
+  "hi": "2358f735c0-f582faa7",
+  "ta": "a1f09cd60c-b1aad5e3"
+ },
+ "days.tue-wed-thu-fri": {
+  "en": "e7c136748a-70395ec1",
+  "hi": "77858185aa-91e7f222",
+  "ta": "b3911e912c-ef39b36d"
+ },
+ "days.wed-thu-fri": {
+  "en": "715557200f-d37212e1",
+  "hi": "73270265e7-7292e42b",
+  "ta": "ad6b2d380d-191c430d"
+ },
+ "days.wed-thu-fri-sat": {
+  "en": "b4c8b1b90c-d2822f52",
+  "hi": "b97449d23b-3b503328",
+  "ta": "324c9aa80a-3062b1d3"
+ },
+ "delivery_missed": {
+  "en": "62509b1838-526c4eb6",
+  "hi": "9b6fd13e8d-04288647",
+  "ta": "5cef6fe909-add4ae38"
+ },
+ "desk_call": {
+  "en": "6bf128ea80-dd4fcbaf",
+  "hi": "3620d33ce5-d5aed864",
+  "ta": "6f8dd5cbcd-6c05c939"
+ },
+ "desk_checking": {
+  "en": "4e2614ea62-acd0f71d",
+  "hi": "f212615950-4321c2bb",
+  "ta": "605df6d7df-cc42d507"
+ },
+ "desk_hello": {
+  "en": "27e110a8b8-f6f1c727",
+  "hi": "9919f6e7c4-e5282948",
+  "ta": "3bd6a6c2cf-8d61bfac"
+ },
+ "handoff": {
+  "en": "7114edba18-439eec20",
+  "hi": "9c0f6674da-4d8589e2",
+  "ta": "8a053fb8c4-03e3b904"
+ },
+ "hello": {
+  "en": "f5a9f81d2f-881af263",
+  "hi": "6b6e1287a8-c4007c7d",
+  "ta": "5db17c7e4d-fdb9768d"
+ },
+ "is_that_right": {
+  "en": "d928214125-f4285516",
+  "hi": "a6bea6ae89-789583d6",
+  "ta": "9fd3c26901-82a9563a"
+ },
+ "keep_order": {
+  "en": "cc3216fb75-edd4c939",
+  "hi": "076ee7a036-6384d2de",
+  "ta": "fb7a9ddac5-c0630b30"
+ },
+ "let_me_repeat": {
+  "en": "81ff3381e6-01042c98",
+  "hi": "842192848a-74108ec4",
+  "ta": "db9bb5b343-bfa68756"
+ },
+ "link_sent": {
+  "en": "368441e04b-706014bf",
+  "hi": "a39705ad46-f269a757",
+  "ta": "be6d793132-18b277f7"
+ },
+ "no_offer": {
+  "en": "539f3a7483-a450939c",
+  "hi": "e784a05bb5-4d4eddcb",
+  "ta": "d8da7fb34c-4e040828"
+ },
+ "no_sunday": {
+  "en": "6f5e1795c4-c58898b0",
+  "hi": "5986ef559a-ac74eb72",
+  "ta": "2eb055958d-f429a1e0"
+ },
+ "not_booked": {
+  "en": "ab1f5ea7db-082dd5e2",
+  "hi": "9c3d881f2b-d47402fd",
+  "ta": "b86edd71b5-3cc80056"
+ },
+ "not_heard": {
+  "en": "27a3a874d6-5915c3df",
+  "hi": "ffaa905044-0dd216fe",
+  "ta": "dd2d7fe597-0c4588ee"
+ },
+ "not_serviceable": {
+  "en": "a90151479e-066ff252",
+  "hi": "cd53743c2d-db383bfa",
+  "ta": "d69565cf9b-85a18f22"
+ },
+ "not_understood": {
+  "en": "1c0a74d9cc-6b360c89",
+  "hi": "6cf9155321-ddf664dc",
+  "ta": "1dc1400c20-15a88cc1"
+ },
+ "offer_choice": {
+  "en": "75e587e4a1-4bc6ca5d",
+  "hi": "4c1cdab486-e5351eae",
+  "ta": "0b952ee9b0-2d50688a"
+ },
+ "offer_payment": {
+  "en": "d427b60299-997b1313",
+  "hi": "4657cb7533-274e2468",
+  "ta": "c348c4927b-5c9b848a"
+ },
+ "one_moment": {
+  "en": "6ad4fa3c3d-93635c02",
+  "hi": "6a8ec4403f-56e76020",
+  "ta": "4c0b99aecc-4f02f346"
+ },
+ "only_delivery": {
+  "en": "d6e4773d5b-91112c1c",
+  "hi": "47bc360f01-1d1124f7",
+  "ta": "a769ba4257-a77787da"
+ },
+ "open_address.any": {
+  "en": "3f3bf6eccf-5e1118fb",
+  "hi": "69227acc9e-280b8012",
+  "ta": "3732e690c0-4c02f179"
+ },
+ "open_address.cotton-t-shirt": {
+  "en": "e2a08649ad-be5f5f27",
+  "hi": "e6c0deb95c-35c2d39b",
+  "ta": "823939092c-5a815ab6"
+ },
+ "open_address.face-wash": {
+  "en": "ca47e678a8-f3d34371",
+  "hi": "b9ede3827a-48ad14a7",
+  "ta": "ee838a6e47-434a8628"
+ },
+ "open_address.kurta": {
+  "en": "0b5cc137ea-971c4f73",
+  "hi": "28abbde968-f61d6a35",
+  "ta": "1463e42672-f898ea2c"
+ },
+ "open_address.lipstick": {
+  "en": "e8b81bccf1-fde671e5",
+  "hi": "73d5f0e972-ce969197",
+  "ta": "b1938fdafa-c032b428"
+ },
+ "open_address.pillow": {
+  "en": "af67202e01-b4698b36",
+  "hi": "9aac09a129-20edf777",
+  "ta": "3a1cffe36d-22c9cadc"
+ },
+ "open_address.trimmer": {
+  "en": "a90f1586eb-3ae907b4",
+  "hi": "8b6133e07b-32f5ffb5",
+  "ta": "c69d320177-1ea3997c"
+ },
+ "open_address.wireless-earbuds": {
+  "en": "b7010cef9e-36b296de",
+  "hi": "31a6291f1a-c4481fb8",
+  "ta": "cff78669b5-ef323dcb"
+ },
+ "open_cod.any": {
+  "en": "57122a0274-a5275078",
+  "hi": "7e6378f113-0f9a5841",
+  "ta": "f60e7367f5-b5dd9211"
+ },
+ "open_cod.cotton-t-shirt": {
+  "en": "26ee002c40-6d3be3ed",
+  "hi": "7d1a586d6e-09f625a5",
+  "ta": "b0badcbd6c-e34a76b1"
+ },
+ "open_cod.face-wash": {
+  "en": "2f6b1062d0-f71b1750",
+  "hi": "aa9af3a1a4-bb89b5bd",
+  "ta": "83babd9a98-ffcc32f6"
+ },
+ "open_cod.kurta": {
+  "en": "8c41c24cd1-51afd1c1",
+  "hi": "e4ad58eff5-55548d24",
+  "ta": "9ae20a25a6-0c872d32"
+ },
+ "open_cod.lipstick": {
+  "en": "c51dc46163-4f975659",
+  "hi": "86cd3aab35-0c710d7b",
+  "ta": "3adeae2e61-e008be22"
+ },
+ "open_cod.pillow": {
+  "en": "215e5a65a4-6f8dfb1a",
+  "hi": "18eefdaea9-1f7fc029",
+  "ta": "4cbc4fb101-4d8cfa4a"
+ },
+ "open_cod.trimmer": {
+  "en": "57a962849f-b0063f35",
+  "hi": "c0859ad542-39c2185f",
+  "ta": "47e530f26f-ee05ad1b"
+ },
+ "open_cod.wireless-earbuds": {
+  "en": "4e94fdb771-05f88c13",
+  "hi": "4066bf27e6-f1f344d5",
+  "ta": "0f2f5f11de-8f88a58a"
+ },
+ "open_future.any": {
+  "en": "e5231f74f4-35ac73b8",
+  "hi": "61fad4f598-df8de035",
+  "ta": "becdaef669-bcdfaa15"
+ },
+ "open_future.cotton-t-shirt": {
+  "en": "531565cd75-4b651146",
+  "hi": "6df11b4ee5-1d269bf3",
+  "ta": "6af44f2863-27381d31"
+ },
+ "open_future.face-wash": {
+  "en": "84cdb8bba6-1992c052",
+  "hi": "b3c0ec7a26-7f20ed65",
+  "ta": "ebb20b799d-0897a800"
+ },
+ "open_future.kurta": {
+  "en": "0a0a1fea8f-ff9ee66f",
+  "hi": "0d3fb97a56-017ab29a",
+  "ta": "e9db749bd3-6ed49f34"
+ },
+ "open_future.lipstick": {
+  "en": "c163b514cd-c121bc25",
+  "hi": "3b28715095-7415fcc6",
+  "ta": "0e420d01b0-a0c32751"
+ },
+ "open_future.pillow": {
+  "en": "c1bafc2082-29441b73",
+  "hi": "366800fce3-cfeca920",
+  "ta": "a76f868af0-2a04f389"
+ },
+ "open_future.trimmer": {
+  "en": "59c86f80c8-ae3f3c55",
+  "hi": "b29b96c691-ce51ea3e",
+  "ta": "73149c898a-0e1efa9a"
+ },
+ "open_future.wireless-earbuds": {
+  "en": "9f62180287-039cee08",
+  "hi": "36d3362966-aeaba0f0",
+  "ta": "06648b162f-c69d4332"
+ },
+ "open_refused.any": {
+  "en": "fa890e45b3-fae009f1",
+  "hi": "b4b6bc7fc2-6369308a",
+  "ta": "6a8ce3b106-c954191f"
+ },
+ "open_refused.cotton-t-shirt": {
+  "en": "bbe134f3a9-70b89b8d",
+  "hi": "55cf163fdc-912045f6",
+  "ta": "fcce10202e-b4b3133c"
+ },
+ "open_refused.face-wash": {
+  "en": "fcd010c2f7-8c641fd5",
+  "hi": "b7caeeced5-36ef9a22",
+  "ta": "d288b5ae3b-3752fca5"
+ },
+ "open_refused.kurta": {
+  "en": "5b2fe6b60b-34e13c53",
+  "hi": "1b01e8f889-a91943a0",
+  "ta": "3ab4aa8015-871cefbe"
+ },
+ "open_refused.lipstick": {
+  "en": "1122f4e603-2ca2503d",
+  "hi": "9fa91f10bc-21d2b056",
+  "ta": "6b2195bafe-b4617735"
+ },
+ "open_refused.pillow": {
+  "en": "fcfe6b2e57-1147b6c0",
+  "hi": "8a395f5329-bfdc7e15",
+  "ta": "2458c7357e-6a9d1759"
+ },
+ "open_refused.trimmer": {
+  "en": "f4676062bd-7e08dc76",
+  "hi": "0d4d6071f5-36393767",
+  "ta": "7bdaad4ab1-c0dca51c"
+ },
+ "open_refused.wireless-earbuds": {
+  "en": "7263a8b756-7a1ac0e9",
+  "hi": "8354544b6a-be1c57e8",
+  "ta": "53561ab145-c2831980"
+ },
+ "open_unreachable.any": {
+  "en": "07fba61aec-4b9498e1",
+  "hi": "7d475ee2d3-aafac021",
+  "ta": "38b9245ddb-084321eb"
+ },
+ "open_unreachable.cotton-t-shirt": {
+  "en": "aed7827001-08a9707c",
+  "hi": "f3b6b92fb8-4ed56a1c",
+  "ta": "0a1b5fb999-ea55a499"
+ },
+ "open_unreachable.face-wash": {
+  "en": "1e6b6cccdb-0b0eb7d8",
+  "hi": "618ea400ea-63f9ca45",
+  "ta": "bffd335b78-8d8769d8"
+ },
+ "open_unreachable.kurta": {
+  "en": "0e0b01bacf-b9d53c3f",
+  "hi": "bc01e8b356-509f273e",
+  "ta": "70c5fcb959-db377cdc"
+ },
+ "open_unreachable.lipstick": {
+  "en": "d7a89f3ebc-211ac45b",
+  "hi": "3960951899-3678daa5",
+  "ta": "99d50f6053-fb5a25e6"
+ },
+ "open_unreachable.pillow": {
+  "en": "bf09bf4a26-840db44d",
+  "hi": "9fc5c0cfcb-f2fbc2f7",
+  "ta": "754a366919-37a17101"
+ },
+ "open_unreachable.trimmer": {
+  "en": "11e5c49ed9-fd4abec0",
+  "hi": "b9eced45a1-d0f74aab",
+  "ta": "3e5ce11208-01592806"
+ },
+ "open_unreachable.wireless-earbuds": {
+  "en": "882ef74c21-2782c562",
+  "hi": "7d274246d8-18b42db5",
+  "ta": "a968f156a2-bf2b926d"
+ },
+ "opted_out": {
+  "en": "2ac214994a-2ccf42a1",
+  "hi": "20fbc660de-1a132d69",
+  "ta": "30ce14c212-1bc4a545"
+ },
+ "pay_or_day": {
+  "en": "291153581f-e4cb22fb",
+  "hi": "cf9053e6dc-a863767d",
+  "ta": "22694c7425-5a0bb37e"
+ },
+ "phone_on": {
+  "en": "3dcd9de075-3d915911",
+  "hi": "b3cb951f33-e19ae3aa",
+  "ta": "2ae3ceadaa-ed592fd2"
+ },
+ "reminder": {
+  "en": "f5ee716250-36670643",
+  "hi": "9048cbdf13-8b3287b9",
+  "ta": "a28ea38a61-d6b330fe"
+ },
+ "returned": {
+  "en": "ca0dd68534-ed4e6c76",
+  "hi": "b71f02441c-eae7d4cb",
+  "ta": "cd217706ea-acfa862a"
+ },
+ "saving_slow": {
+  "en": "bc734146b7-e1a3c335",
+  "hi": "a6c3e8cb67-e4a8acef",
+  "ta": "1bd83da9f1-81dca4ee"
+ },
+ "say_stop": {
+  "en": "b825e9fd5e-500f0d9f",
+  "hi": "d7986df9c7-9e1694f6",
+  "ta": "53bac7d21d-02ed0dcd"
+ },
+ "shall_we_bring": {
+  "en": "97e50d1554-d4e39a75",
+  "hi": "7bc12be7f9-d7e2936a",
+  "ta": "5777fbec69-2835e085"
+ },
+ "sorry_bye": {
+  "en": "1f3b3d709b-f48a1e7b",
+  "hi": "8bb579471f-fd000317",
+  "ta": "7169d07b2c-fb067c06"
+ },
+ "still_want": {
+  "en": "c0a42e8994-c4af8530",
+  "hi": "941003cbee-00dadfc4",
+  "ta": "317da00b10-03152e84"
+ },
+ "time_passed": {
+  "en": "870c5749c6-7cab9662",
+  "hi": "4ddef177f9-911a14f0",
+  "ta": "079058ca23-9432a500"
+ },
+ "too_far": {
+  "en": "84ed827542-3c9be0da",
+  "hi": "ea5ec4ee22-17db47b3",
+  "ta": "a83b285eb6-11ca4786"
+ },
+ "type_address": {
+  "en": "738fb715c9-f442e313",
+  "hi": "79e7fb47a3-b8218f0b",
+  "ta": "07e43fdc53-b5a8a1fd"
+ },
+ "welcome": {
+  "en": "f3dc399726-e45b7fc7",
+  "hi": "750ff489fb-16f0d6e9",
+  "ta": "d1ed5d47b1-2b0fae0b"
+ },
+ "what_to_change": {
+  "en": "f4b5ce1834-4bf295bd",
+  "hi": "782b3a5e32-56c3cee0",
+  "ta": "3fdaba920f-51b60675"
+ },
+ "when.fri.afternoon": {
+  "en": "e3a14eb923-93bab509",
+  "hi": "367d884a10-87ead36c",
+  "ta": "faae59a86b-8bdd3e24"
+ },
+ "when.fri.evening": {
+  "en": "f1929b7a54-c833b68b",
+  "hi": "ef38179863-a5efae5f",
+  "ta": "3e641109fb-c0ba85ae"
+ },
+ "when.fri.morning": {
+  "en": "bbf16d777b-2a2e49fb",
+  "hi": "b3267bbc48-91a84cf0",
+  "ta": "5a92f7b1ee-61e5940c"
+ },
+ "when.mon.afternoon": {
+  "en": "dbb5d0a4bd-b29a14a4",
+  "hi": "b3b88f8bee-e4f08af5",
+  "ta": "31b4d61f4a-3d85f2e5"
+ },
+ "when.mon.evening": {
+  "en": "0087300caa-d6dbea3b",
+  "hi": "9870e138cb-9b7e1359",
+  "ta": "4e863eaa95-922d8572"
+ },
+ "when.mon.morning": {
+  "en": "78fc79c050-a1a51fdc",
+  "hi": "e19011c99e-a5731e6d",
+  "ta": "88f346ecfe-578c418b"
+ },
+ "when.sat.afternoon": {
+  "en": "c667f09fc9-36bdc32f",
+  "hi": "c671623961-569e7587",
+  "ta": "1570a112cb-a0cff355"
+ },
+ "when.sat.evening": {
+  "en": "83c3a74f18-232f1504",
+  "hi": "b8eada0f02-a565b013",
+  "ta": "c5c364f084-d2261033"
+ },
+ "when.sat.morning": {
+  "en": "aa7ee16a91-4a6eaee6",
+  "hi": "598f69d9af-27343fbf",
+  "ta": "23adcf2a8f-30c15094"
+ },
+ "when.thu.afternoon": {
+  "en": "62f9d6e20b-3c814be2",
+  "hi": "2cca146765-c7321c91",
+  "ta": "7e28632a74-4b89fb04"
+ },
+ "when.thu.evening": {
+  "en": "1d4622c41b-5547373a",
+  "hi": "c83b44a476-3dacc8a6",
+  "ta": "149d0c8b74-6b81ecd6"
+ },
+ "when.thu.morning": {
+  "en": "8e9d38e364-1c93d587",
+  "hi": "aa856a105f-35abe70a",
+  "ta": "4726483979-89dd8c4f"
+ },
+ "when.tue.afternoon": {
+  "en": "7e41cf32a2-e0cef61e",
+  "hi": "e87645d948-f040c5b3",
+  "ta": "d21dcab272-11306848"
+ },
+ "when.tue.evening": {
+  "en": "37189e7e55-b573ab43",
+  "hi": "6ffc5a650c-d80889b5",
+  "ta": "49dc7631e9-36b7f1c8"
+ },
+ "when.tue.morning": {
+  "en": "2e6bbc44b2-ef88d337",
+  "hi": "c3078a8261-bb99f605",
+  "ta": "a3b7958793-f4697aef"
+ },
+ "when.wed.afternoon": {
+  "en": "573ce4de88-118d2963",
+  "hi": "6e01ebd91a-1ea38a88",
+  "ta": "a9d5348c46-5f78c065"
+ },
+ "when.wed.evening": {
+  "en": "91495b07f1-771b8417",
+  "hi": "ed5db3f5ee-3e0fd664",
+  "ta": "1e2ac09dc5-8b318f8e"
+ },
+ "when.wed.morning": {
+  "en": "4905b7bff9-45416112",
+  "hi": "9b01dd669c-255737f6",
+  "ta": "a1e77b5285-92be0db4"
+ },
+ "which_time": {
+  "en": "0d25dbbefd-c2d81a3a",
+  "hi": "5c3ee76352-68ee374b",
+  "ta": "b04b7a37ea-08f8856b"
+ },
+ "will_pay": {
+  "en": "b72038adea-43b7274f",
+  "hi": "94b54944ab-c9439160",
+  "ta": "89e411dcbf-30ce087d"
+ },
+ "will_return": {
+  "en": "34d5364e4f-f61bca1d",
+  "hi": "1b5e44578b-b8347ef2",
+  "ta": "c54443deff-8d411856"
+ }
+}
