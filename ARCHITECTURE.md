@@ -7,6 +7,8 @@ flowchart LR
   TMS[(TMS)] -- "poll last page, webhook as a hint" --> P[Poller]
   P --> S[Service: one conversation at a time]
   C[Customer web chat] <--> S
+  V[Call in the browser] -- "speech" --> H[Speech to text] --> S
+  S -- "recorded sentences" --> V
   E[Evaluation hooks] <--> S
   O[Ops console] <--> S
   S --> U[Understand]
@@ -31,6 +33,19 @@ flowchart LR
    Where a wrong reading would be costly, the rules overrule the model: a price condition is never a yes, a new slot without a day keeps the chosen day, and an insult is not an opt-out unless it also asks us to stop messaging.
 4. `agent/policy.ts` takes the reading and the conversation state and decides what to ask, confirm or write. It is plain code with no network access apart from a pincode check, so it is easy to test.
 5. `agent/replies.ts` holds every sentence a customer can receive. The model cannot promise a discount because nothing it writes is ever sent.
+
+## Voice calls
+
+A call is the same conversation with ears and a mouth. Speech becomes text and enters the service exactly like a typed message, with the same rules, the same question before saving and the same write-back. The words appear in the chat while you talk, so a customer can tap instead of speaking at any moment, and the desk reads the call like any other chat.
+
+- **The agent speaks recorded sentences.** Everything it can say is a fixed sentence (`voice/script.ts`): 194 lines, from "Is that right?" to every day, time, brand, item and amount, in English, Hindi and Tamil. They were recorded once with Indian voices (`scripts/record-voice.ts`) and are played one after another. The voice model sometimes adds or misreads words, so every finished clip is transcribed and compared with its line, and an amount, day or time must match exactly. So the voice starts at once, costs nothing per call, works when the AI is down and can never say something nobody approved. A speech-to-speech model would sound freer, but it chooses its own words. That breaks the one rule this design rests on.
+- **The accent comes from the speaker, not from an instruction.** The voices come from Google's regional voice library: `en-in-csagent-7` for English and Hindi, `ta-in-csagent-2` for Tamil. The spoken lines are written for the ear, not copied from the chat: "உங்களுக்கு எது வேணும்?", not the written form.
+- **Turn taking runs in the browser** (`web/src/speech.ts`). A turn ends after 0.85 seconds of silence. The customer can interrupt, and the agent stops talking. A yes counts only if the customer had already heard the day and time, so "tomorrow evening, yes yes" said in one go books nothing. A cough does not cost anything: the agent picks up its sentence again. If the microphone hears the agent itself, that is dropped.
+- **Speech to text** is `gemini-transcribe-1`, limited to English, Hindi and Tamil, because without a limit it once wrote a short Tamil "yes" in Telugu script. The rules explain most spoken answers, so usually no other model is asked. On a call the agent waits at most 3.5 seconds for a model, then uses the rules.
+- **An address is never spoken.** Sound cannot be masked, so at the address step the microphone closes, the server refuses sound too, and the customer fills in the form on the screen. The agent never says a name, a phone number or an address either.
+- **Nobody is left hanging.** It asks "are you there?" after 9 seconds of silence and hangs up politely after 9 more. It says goodbye by itself when everything is done. If speech to text fails or is out of quota, it asks the customer to tap or type.
+
+**For real phone calls**, a phone provider (such as Exotel) must stream the sound to the same two endpoints. That also needs a registered number, consent and the allowed calling hours. On a phone line there is no screen for the address, so that step would send the form as a message.
 
 ## When a person is needed
 
@@ -101,7 +116,7 @@ The webhook is only a hint to poll now. Its content is not trusted, because it i
 | `accounts` | TMS keys, encrypted with AES-256-GCM. The encryption key comes from `COOKIE_SECRET`, which is not in the database. Evaluation keys are separate from the live key |
 | `shipments` | The latest failure per AWB, as the TMS sent it |
 | `conversations` | Status, state, outcome, language, who is handling it, times for the metrics |
-| `messages` | The chat, and the inbox of messages that still need an answer |
+| `messages` | The chat, spoken or typed, and the inbox of messages that still need an answer. No sound is stored |
 | `events` | The timeline: one row for everything that happens to a shipment. Rows are only added |
 | `writes` | The outbox: key, payload, attempts, TMS answer |
 | `opt_outs` | Hashes of phone numbers that said STOP |
@@ -117,6 +132,8 @@ The webhook is only a hint to poll now. Its content is not trusted, because it i
 | TMS is down for minutes | Write stays pending and finishes later. Customer is told honestly. After 30 minutes the desk is told too |
 | First AI model is slow | After 2.5 seconds the second model is asked too. The first good answer wins |
 | No model answers within 9 seconds | Rules read the message |
+| Speech to text fails or is out of quota | The agent asks the customer to tap or type. The call goes on |
+| No microphone, or not allowed | The agent speaks, the customer taps |
 | Nobody understands the customer 3 times | Handed to the desk |
 | Server restarts or is killed | All state is in SQLite. Pending writes, unanswered messages and reminders continue, and the TMS is not read from the start again |
 | Something unexpected breaks while answering | The customer is told that a person will reply, and the desk gets the chat |
@@ -128,6 +145,7 @@ The webhook is only a hint to poll now. Its content is not trusted, because it i
 | Choice | Gain | Cost |
 |---|---|---|
 | Fixed replies instead of AI-written text | No false promises, known wording, same behaviour every time | Less natural small talk |
+| Recorded sentences instead of a live voice model | Starts at once, no cost per call, only approved words | A new brand or item is called "your order" until its lines are recorded. Joins between sentences are not as smooth as one take |
 | Always confirm before writing | A wrong reading is caught by the customer | One more message |
 | Address found by rules, not AI | Addresses are replaced before a message leaves our server | Unusual address formats can be missed; the agent then asks again |
 | SQLite and one process | Simple, transactional, cheap | One machine. For many brands: Postgres, and a queue per TMS key |
@@ -141,7 +159,9 @@ The webhook is only a hint to poll now. Its content is not trusted, because it i
 - The limits on chat messages and sign-in attempts are counted by each process on its own.
 - The TMS has no version number, so a late old save is found by reading again after two minutes. If it lands even later, nobody notices until the next change.
 - Names and places are hidden by rules: the saved name and address, new addresses, words such as "shifted to …", and unknown capitalised words. A place name sent alone, or written in an unusual way without such words, can still reach the model.
-- The message texts were not reviewed by native Tamil or Hindi copywriters.
+- The message texts and the spoken lines were not reviewed by native Tamil or Hindi speakers. The voices were picked with listening models and checked by turning them back into text, not by a panel of customers.
+- On a call, what a customer says outside the address step goes to Google as sound. If someone says their address there without being asked, it is not masked. We do not store sound and ask Google not to, but the free tier may still use it. Real customers need a paid tier or speech to text on our own servers in India.
+- The free tier allows 300 spoken answers a day and 30 a minute.
 - "Rescued" means a new delivery is booked. The sandbox does not report whether it succeeded.
 - For evaluation and demo chats, STOP covers only that shipment, because the sandbox gives every new test shipment the same phone number. For live chats it covers every parcel of the phone number.
 - If `COOKIE_SECRET` changes, saved TMS keys cannot be read any more. The app then starts with the key from `TMS_API_KEY`, or with a new sandbox account.

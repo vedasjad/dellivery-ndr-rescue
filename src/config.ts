@@ -24,6 +24,7 @@ const EnvSchema = z.object({
   LLM_PROVIDERS: z.string().default('gemini,claude'),
   GEMINI_API_KEY: z.string().optional(),
   GEMINI_MODELS: z.string().default('gemini-3.5-flash-lite,gemini-3.1-flash-lite'),
+  SPEECH_MODEL: z.string().default('gemini-transcribe-1'),
   ANTHROPIC_API_KEY: z.string().optional(),
   CLAUDE_MODEL: z.string().default('claude-haiku-5-5'),
   REMINDER_AFTER_MINUTES: z.coerce.number().default(120),

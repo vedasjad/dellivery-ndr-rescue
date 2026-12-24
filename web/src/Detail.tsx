@@ -16,6 +16,7 @@ interface Message {
   text: string
   gloss: string | null
   at: string
+  channel: 'voice' | null
 }
 interface ConversationDetail {
   id: string
@@ -233,6 +234,11 @@ export function Detail({ id, preview, user, notes, setNotes, onClose, onChange, 
                   {message.text}
                   {notes && message.gloss && <q>{message.gloss}</q>}
                   <span className="foot">
+                    {message.channel === 'voice' && (
+                      <span className="spoken">
+                        <Icon name="call" size={12} /> on a call
+                      </span>
+                    )}
                     <time>{time(message.at)}</time>
                   </span>
                 </li>

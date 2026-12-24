@@ -12,6 +12,7 @@ import { type Clock, systemClock } from './clock'
 import type { Db } from './db'
 import { log } from './log'
 import { NotAllowed, NotFound, type Service } from './service'
+import type { Listener } from './voice/listener'
 import { TmsRejected, TmsUnavailable } from './tms/client'
 
 export interface AppOptions {
@@ -24,12 +25,14 @@ export interface AppOptions {
   cookieSecret?: string
   status?: () => object
   onWebhook?: () => void
+  listener?: Listener | null
+  inrPerUsd?: number
 }
 
 const WEB_DIST = fileURLToPath(new URL('../web/dist', import.meta.url))
 
 export function buildApp(options: AppOptions) {
-  const { service, db, evalHooks, clock = systemClock, liveAccountId = null, users = new Map(), status = () => ({}) } = options
+  const { service, db, evalHooks, clock = systemClock, liveAccountId = null, users = new Map(), status = () => ({}), listener = null, inrPerUsd = 90 } = options
   const app = Fastify({ logger: false, bodyLimit: 64 * 1024, trustProxy: true })
   app.register(fastifyCookie, { secret: options.cookieSecret ?? randomBytes(32).toString('hex') })
 
@@ -54,11 +57,16 @@ export function buildApp(options: AppOptions) {
     return { ok: true }
   })
   if (evalHooks) evalRoutes(app, service)
-  chatRoutes(app, service, db, liveAccountId)
+  chatRoutes(app, { service, db, liveAccountId, listener, inrPerUsd })
   consoleRoutes(app, { service, db, clock, users, status })
 
   if (existsSync(WEB_DIST)) {
-    app.register(fastifyStatic, { root: WEB_DIST })
+    app.register(fastifyStatic, {
+      root: WEB_DIST,
+      setHeaders: (reply, path) => {
+        if (/[\\/](voice[\\/]\w+|assets)[\\/]/.test(path)) reply.header('cache-control', 'public, max-age=31536000, immutable')
+      },
+    })
     app.setNotFoundHandler((request, reply) => {
       if (request.method !== 'GET' || request.url.startsWith('/api/')) {
         return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'No such route' } })

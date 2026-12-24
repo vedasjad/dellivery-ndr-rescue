@@ -64,7 +64,7 @@ const NEGATED_TIME = [
   /\bkal\s+(?:main\s+|mai\s+)?(?:ghar\s+(?:pe|par)\s+)?(?:nahi|nahin)\s+(?:tha|thi|the)\b/giu,
 ]
 
-const OPT_OUT_EXACT = /^(?:please\s+|pls\s+|bas\s+)?(?:stop|unsubscribe|opt\s?-?out|stopp+|स्टॉप|ஸ்டாப்)(?:\s+(?:stop|please|pls|now|it|all|karo|करो))*$/iu
+const OPT_OUT_EXACT = /^(?:please\s+|pls\s+|bas\s+)?(?:stop|unsubscribe|opt\s?-?out|stopp+|स्टॉप|ஸ்டாப்)(?:\s+(?:stop|please|pls|now|it|all|karo|करो|kar do|कर दो|कर दीजिए|कीजिए|பண்ணுங்க))*$/iu
 const STOP_THE_RIDER =
   /\bstop\s+(?:sending|bhejna)\s+(?:\S+\s+){0,2}(?:riders?|couriers?|boys?|guys?|man|men|person|people|someone|agents?|him|them|parcels?|orders?|packages?|products?|items?)\b(?!\s+(?:\S+\s+)?(?:updates?|messages?|msgs?|texts?|sms|whatsapps?|notifications?|alerts?|reminders?|details|info|status|links?))/iu
 
@@ -87,6 +87,22 @@ const OPT_OUT_PHRASES = [
   /(?:மெசேஜ்?|மெசேஜ்|செய்தி|செய்திகள்|தகவல்)\s*(?:அனுப்ப வேண்டாம்|அனுப்பாதீர்கள்|அனுப்பாதீங்க|அனுப்புவதை நிறுத்து\S*|வேண்டாம்)/u,
   /\b(?:message|msg)\s+(?:anuppa|panna)\s*(?:vendam|venam|theenga|dheenga)/iu,
 ]
+
+const NO_CALLS = [
+  /\b(?:stop|quit)\s+(?:calling|phoning|ringing)(?:\s+(?:me|us|here|up|on|this|my|number|again|now|please|pls|any ?more))*\s*(?:[^\p{L}\s]|$)/iu,
+  /\b(?:do not|don'?t|never)\s+(?:ever\s+)?(?:call|phone|ring)\s+(?:(?:me|us|here|on|this|my|number)\s+)*(?:again|any ?more|ever)\b/iu,
+  /^(?:(?:no|please|pls|ok|okay|just|nahi|bhai|sir)\W+)*(?:do not|don'?t|never)\s+(?:call|phone|ring)(?:\s+(?:me|us|here|on|this|my|number|please|pls))*\W*$/iu,
+  /\b(?:do not|don'?t|never)\s+(?:call|phone)\s+(?:me\s+|us\s+)?(?:or|and)\s+(?:message|msg|text|whatsapp)/iu,
+  /\b(?:call|phone)\s+(?:mat|na)\s+(?:karo|kariye|karna|kijiye|karein|kare|kiya karo)\b|\b(?:call|phone)\s+karna\s+(?:band|bandh)\s+(?:karo|kar do|kijiye|kariye)\b/iu,
+  /(?:कॉल|काल|फोन)\s*(?:मत|न)\s*(?:करो|करिए|करना|कीजिए|कीजिये|करें|किया करो)|(?:कॉल|काल|फोन)\s*करना\s*बंद\s*(?:करो|कर दो|कर दीजिए|करिए|कीजिए)/u,
+  /(?:கால்|போன்|ஃபோன்)\s*(?:பண்ணாதீங்க|பண்ணாதீர்கள்|பண்ணாதே|பண்ண\s*(?:வேண்டாம்|வேணாம்)|செய்யாதீர்கள்|செய்யாதீங்க|செய்ய\s*(?:வேண்டாம்|வேணாம்))|(?:கூப்பிடாதீங்க|கூப்பிடாதீர்கள்|கூப்பிட\s*(?:வேண்டாம்|வேணாம்)|அழைக்காதீர்கள்|அழைக்க\s*வேண்டாம்)/u,
+  /\b(?:call|phone)\s+(?:pannadh?ee?nga|pannathee?nga|panna\s+(?:vendam|venam|venaam))\b/iu,
+]
+const ANOTHER_WAY = /messag|\bmsg|whats ?app|\btext\b|\bchat|\binstead\b|मैसेज|मेसेज|संदेश|चैट|மெசேஜ்|சாட்/iu
+const EVERY_WAY = /\b(?:or|and|ya|aur)\s+(?:message|msg|text|whatsapp)|(?:या|और)\s*(?:मैसेज|मेसेज)/iu
+
+const asksForNoCalls = (text: string) =>
+  NO_CALLS.some((pattern) => pattern.test(text)) && (!ANOTHER_WAY.test(text) || EVERY_WAY.test(text)) && !lastDay(text) && !lastSlot(text)
 
 const PATTERNS: Partial<Record<Intent, RegExp>> = {
   address:
@@ -140,7 +156,7 @@ const ABUSE =
   /\b(?:idiots?|stupid|useless|morons?|fools?|bloody|bastards?|bullshit|shit|f+u+c+k\w*|a+sshole|dumb|pathetic|nonsense|rascals?|scoundrel|go to hell|to hell|worst (?:company|service)|shut up|get lost|clowns?|jokers?|cheaters?|bekaa?r|pagal|paagal|bewakoof|bevkoof|chutiy\w*|madarch\w*|bhench\w*|behench\w*|bhosd\w*|bsdk|mc|bc|haraam\w*|harami|kutt[ae]|kamin[ae]|saal[ae]|gadh[ae]|ullu|nikamm[ae]|faltu|dima+g (?:mat|kharab|khar)|pareshan (?:mat|kar)|waste of time|wasting my time|leave me alone|loosu|muttal|naaye)\b|बेकार|पागल|बेवकूफ|बेवक़ूफ़|परेशान (?:मत|कर)|हरामी|कुत्ते|कमीने|साले|गधे|निकम्मे|दिमाग\s*(?:मत|खराब)|பயனற்ற\S*|தொல்லை|முட்டாள்\S*|லூசு|நாயே|பைத்திய\S*|கேவலமான/iu
 
 const YES = /^(?:yes+|yeah|yep|yup|ya|y|ok|okay|okk|k|sure|correct|right|confirm(?:ed)?|done|perfect|great|fine|good|exactly|absolutely|haa+n?|han|ha|ji|theek|thik|thk|sahi|bilkul|pakka|aama+|aam|seri|sari|हाँ|हां|हा|जी|सही|ठीक|बिल्कुल|ஆம்|ஆமா|ஆமாம்|ஆமாங்க|சரி|சரிங்க|👍|👌|✅)(?![\p{L}\p{M}])/iu
-const YES_ANYWHERE = /\b(?:that'?s (?:right|correct|fine)|works for me|looks good|go (?:ahead|for it)|sahi hai|theek hai|thik hai|kar do|confirm)\b|सही है|ठीक है|சரி(?:தான்|யானது)?/iu
+const YES_ANYWHERE = /\b(?:that(?:'?s| is) (?:right|correct|fine)|works for me|looks good|go (?:ahead|for it)|sahi hai|theek hai|thik hai|kar do|confirm)\b|सही है|ठीक है|சரி(?:தான்|யானது)?/iu
 const NO = /^(?:no|nope|nah|not|na|naa|nahi|nahin|nhi|illa|illai|wrong|galat|नहीं|नही|ना|गलत|இல்லை|இல்லைங்க|இல்ல|தவறு|வேண்டாம்|வேணாம்)(?![\p{L}\p{M}])/iu
 const NO_ANYWHERE = /\b(?:not (?:correct|right|okay|ok)|incorrect|is wrong|galat hai|sahi nahi|theek nahi|not like that|not that one|change it)\b|गलत है|सही नहीं|தவறு|தப்பா|சரியில்லை/iu
 
@@ -211,7 +227,7 @@ const withoutNukta = (text: string) => text.normalize('NFD').replace(/\u093c/g, 
 export function isOptOut(message: string): boolean {
   const text = withoutNukta(message)
   const bare = text.replace(/[^\p{L}\p{M}\p{N}\s'-]/gu, ' ').replace(/\s+/g, ' ').trim()
-  return OPT_OUT_EXACT.test(bare) || OPT_OUT_PHRASES.some((pattern) => pattern.test(text))
+  return OPT_OUT_EXACT.test(bare) || OPT_OUT_PHRASES.some((pattern) => pattern.test(text)) || asksForNoCalls(text)
 }
 
 export type RuleReading = Omit<Understanding, 'lang' | 'address' | 'source'>
@@ -271,7 +287,7 @@ export function readWithRules(text: string, now: Date): RuleReading {
   }
 }
 
-const ABOUT_MESSAGES = /messag|\bmsgs?\b|\btext(?:s|ing)?\b|\bsms\b|whats ?app|\bping|\bcontact|\bnumber\b|\blist\b|unsubscribe|\bspam|notif|मैसेज|संदेश|मेसेज|नंबर|संपर्क|மெசேஜ்|செய்தி|நம்பர்|எண்ணை|அனுப்ப|தொடர்பு/iu
+const ABOUT_MESSAGES = /messag|\bcall(?:s|ing)?\b|कॉल|கால் பண்ண|\bmsgs?\b|\btext(?:s|ing)?\b|\bsms\b|whats ?app|\bping|\bcontact|\bnumber\b|\blist\b|unsubscribe|\bspam|notif|मैसेज|संदेश|मेसेज|नंबर|संपर्क|மெசேஜ்|செய்தி|நம்பர்|எண்ணை|அனுப்ப|தொடர்பு/iu
 const STOP_WORD = /\b(?:stop|quit|no more|don'?t|do not|never|delete|remove|lose|end|unsubscribe|band|mat|bandh|hata\w*|vendam|venda)\b|बंद|मत|हटा|வேண்டாம்|நிறுத்து|அனுப்பாதீ|பண்ணாதீ|செய்யாதீ|நீக்கு/iu
 const LEAVE_ALONE = /\bleave me alone\b/iu
 
@@ -298,10 +314,10 @@ export const promisesMoney = (text: string) =>
 const FILLER = word(
   [
     "i|i'm|im|i'll|i'd|me|my|mine|we|us|you|u|ur|your|it|its|it's|the|a|an|this|that|is|am|are|be|will|would|can|could|to|for|at|in|on|by|of|and|so|then|just|only|please|plz|pls|kindly|hi|hello|hey|sir|madam|bro|dear",
-    'deliver|delivery|send|bring|come|order|parcel|package|product|item|day|time|slot|date|works?|fine|good|great|best|home|house|available|free|again|now|also|too|with|from|here|there|have|do|get|give|like|want|need|make|day|confirm',
-    'main|mai|mujhe|mera|meri|mere|hum|hame|aap|ap|ko|ka|ki|ke|se|me|mein|par|pe|hai|hain|ho|hoon|hu|hoga|ye|yeh|woh|wo|to|toh|hi|bhi|aur|kar|karo|kardo|karna|do|dena|dijiye|dijie|de|bhej|bhejo|bhejna|bhejiye|bhejdo|aana|aao|aaiye|aa jana|deliver|rahega|chalega|theek|bhai|bhaiya|ji|na|wala|baad|tak|ghar|phir',
-    'मैं|मुझे|मेरा|मेरी|मेरे|हम|हमें|आप|को|का|की|के|से|में|पर|है|हैं|हो|हूँ|यह|ये|वह|तो|ही|भी|और|कर|करो|करना|दो|देना|दें|दीजिए|दीजिये|भेज|भेजो|भेजना|भेजिए|भेजें|आना|आइए|डिलीवर|डिलीवरी|ऑर्डर|पार्सल|सामान|घर|बाद|तक|ठीक|रहेगा|रहेगी|कृपया|जी|फिर|दोबारा',
-    'நான்|எனக்கு|என்|நீங்கள்|அது|இது|தான்|ஓகே|ஆர்டர்|பார்சல்|டெலிவரி|டெலிவர்|அனுப்பு|அனுப்புங்க|அனுப்புங்கள்|அனுப்பவும்|கொண்டு|வாங்க|வாருங்கள்|செய்யுங்கள்|பண்ணுங்க|செய்யவும்|வரலாம்|தயவுசெய்து|மீண்டும்|வீட்டில்|இருப்பேன்|enakku|anuppunga|vaanga|pannunga|ungal|naan|la|ku',
+    'deliver|delivery|send|bring|come|order|parcel|package|product|item|day|time|slot|date|works?|fine|good|great|best|home|house|available|free|again|now|also|too|with|from|here|there|have|do|get|give|like|want|need|make|day|confirm|actually|well|um|uh|possible|suits|convenient|sometime|around',
+    'main|mai|mujhe|mera|meri|mere|hum|hame|aap|ap|ko|ka|ki|ke|se|me|mein|par|pe|hai|hain|ho|hoon|hu|hoga|ye|yeh|woh|wo|to|toh|hi|bhi|aur|kar|karo|kardo|karna|do|dena|dijiye|dijie|de|bhej|bhejo|bhejna|bhejiye|bhejdo|aana|aao|aaiye|aa jana|deliver|rahega|chalega|theek|bhai|bhaiya|ji|na|wala|baad|tak|ghar|phir|(?:le|lekar|le kar) (?:aana|aao|aaiye|aaiyega|aa jana|aa jaiye|aa jaiyega)|la (?:do|dena|dijiye)|aaiyega|aa (?:jao|jaiye|jaiyega)|kijiye|kariye|kar dijiye|dijiyega|sakte|achha|accha|samay',
+    'मैं|मुझे|मेरा|मेरी|मेरे|हम|हमें|आप|को|का|की|के|से|में|पर|है|हैं|हो|हूँ|यह|ये|वह|तो|ही|भी|और|कर|करो|करना|दो|देना|दें|दीजिए|दीजिये|भेज|भेजो|भेजना|भेजिए|भेजें|आना|आइए|डिलीवर|डिलीवरी|ऑर्डर|पार्सल|सामान|घर|बाद|तक|ठीक|रहेगा|रहेगी|कृपया|जी|फिर|दोबारा|(?:ले|लेकर|ले कर) (?:आना|आओ|आइए|आइये|आइएगा|आ जाना|आ जाइए|आ जाइएगा)|ला (?:दो|देना|दीजिए)|आओ|आइये|आइएगा|आ (?:जाना|जाओ|जाइए|जाइएगा)|कीजिए|दीजिएगा|सकते|अच्छा|समय|टाइम|दिन|वाला|मेन',
+    'நான்|எனக்கு|என்|நீங்கள்|அது|இது|தான்|ஓகே|ஆர்டர்|பார்சல்|டெலிவரி|டெலிவர்|அனுப்பு|அனுப்புங்க|அனுப்புங்கள்|அனுப்பவும்|கொண்டு|வாங்க|வாருங்கள்|செய்யுங்கள்|பண்ணுங்க|செய்யவும்|வரலாம்|தயவுசெய்து|மீண்டும்|வீட்டில்|இருப்பேன்|கொண்டாங்க|எடுத்துட்டு|எடுத்துக்கிட்டு|வந்து|வந்தா|குடுங்க|கொடுங்க|குடுத்துடுங்க|அனுப்பிடுங்க|வரட்டும்|இருக்கேன்|நேரம்|டைம்|நாள்|நாங்க|எங்க|வீட்டுல|வீட்ல|கொஞ்சம்|போதும்|நல்லது|enakku|anuppunga|vaanga|pannunga|ungal|naan|la|ku',
   ].join('|'),
 )
 const KNOWN = [
@@ -330,8 +346,9 @@ export function explainsEveryWord(message: string, reading: RuleReading): boolea
   const { intents } = reading
   if (intents.size === 0 || [...intents].some((intent) => !COMMITS.has(intent))) return false
   if (intents.has('deny') && (intents.has('reschedule') || intents.has('confirm'))) return false
-  if (intents.has('cancel') && intents.size > 1) return false
+  if (intents.has('cancel') && [...intents].some((intent) => intent !== 'cancel' && intent !== 'deny')) return false
   let left = withoutNukta(message).trim().replace(YES, ' ').replace(NO, ' ')
+  for (let i = 0; i < 3 && intents.has('confirm'); i += 1) left = left.replace(/^[^\p{L}\p{M}\p{N}]+/u, '').replace(YES, ' ')
   for (const pattern of KNOWN) left = left.replace(pattern, ' ')
   left = left.replace(FILLER, ' ').replace(/\[[A-Z_]+\]/g, ' ')
   return !/[\p{L}\p{N}]/u.test(left)

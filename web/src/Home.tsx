@@ -10,31 +10,31 @@ const SITUATIONS: { key: string; title: string; note: string; icon: IconName }[]
   { key: 'CUSTOMER_REFUSED', title: 'Parcel refused', note: 'Someone at home sent the courier away', icon: 'cross' },
   { key: 'FUTURE_DELIVERY_REQUESTED', title: 'Come another day', note: 'You asked for it later', icon: 'calendar' },
 ]
-const TRY = ['Change your mind after saying yes', 'Ask for 10% off', 'Switch language in the middle', 'Say you already got it', 'Write STOP']
+const TRY = ['Change your mind after saying yes', 'Ask for 10% off', 'Switch language in the middle', 'Say you already got it', 'Talk over the agent on a call', 'Write STOP']
 const STEPS = [
   ['A delivery fails', 'The TMS reports it, and the agent picks it up.'],
-  ['The agent writes', 'In the customer’s language, about their own problem.'],
-  ['The customer taps or types', 'The agent repeats the choice and asks for a yes.'],
+  ['The agent writes or calls', 'In the customer’s language, about their own problem.'],
+  ['The customer taps, types or talks', 'The agent repeats the choice and asks for a yes.'],
   ['The TMS is updated once', 'Hard cases go to a person, with a short brief.'],
 ]
 
 export function Home() {
   const [reason, setReason] = useState('CUSTOMER_NOT_REACHABLE')
   const [language, setLanguage] = useState('en')
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState<'chat' | 'call' | null>(null)
   const [slow, setSlow] = useState(false)
   const [error, setError] = useState('')
 
-  const start = async () => {
-    setBusy(true)
+  const start = async (how: 'chat' | 'call') => {
+    setBusy(how)
     setError('')
     const timer = setTimeout(() => setSlow(true), 2500)
     try {
       const { token } = await api<{ token: string }>('/api/try', { reason, language })
-      location.href = `/c/${token}`
+      location.href = how === 'call' ? `/c/${token}?call=1` : `/c/${token}`
     } catch (problem) {
       setError((problem as Error).message)
-      setBusy(false)
+      setBusy(null)
     } finally {
       clearTimeout(timer)
       setSlow(false)
@@ -79,9 +79,15 @@ export function Home() {
               ))}
             </div>
           </fieldset>
-          <ActionButton className="primary big" onClick={start} busy={busy}>
-            {busy ? 'Opening the chat' : 'Open the chat'}
-          </ActionButton>
+          <div className="ways">
+            <ActionButton className="big" onClick={() => start('call')} busy={busy === 'call'} disabled={busy !== null}>
+              {busy !== 'call' && <Icon name="call" size={18} />}
+              {busy === 'call' ? 'Calling you' : 'Get a call'}
+            </ActionButton>
+            <ActionButton className="primary big" onClick={() => start('chat')} busy={busy === 'chat'} disabled={busy !== null}>
+              {busy === 'chat' ? 'Opening the chat' : 'Open the chat'}
+            </ActionButton>
+          </div>
         </div>
         {slow && (
           <p className="hint" role="status">

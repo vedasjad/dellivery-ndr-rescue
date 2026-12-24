@@ -20,8 +20,11 @@ import { RateLimiter } from './tms/limiter'
 import { SharedWindow } from './tms/window'
 import { WriteBack, type WriteRow } from './tms/writeback'
 import type { Lang, NdrEvent, Slot, TmsShipment, WriteRequest } from './types'
+import { spokenLines, voiceLang } from './voice/script'
+import { spokenLanguage } from './voice/talk'
 
 export type Source = 'live' | 'eval' | 'manual'
+export type Channel = 'voice'
 
 export interface ConversationRow {
   id: string
@@ -65,6 +68,8 @@ interface CustomerMessage {
   id: number
   text: string
   at: string
+  channel: Channel | null
+  saw: number | null
   tries: number | null
   handled_at: string | null
 }
@@ -213,13 +218,13 @@ export class Service {
     })
   }
 
-  async receive(conversationId: string, text: string, clientId: string | null = null): Promise<string[]> {
-    const message = this.db.transaction(() => this.accept(conversationId, text, clientId)).immediate()
+  async receive(conversationId: string, text: string, clientId: string | null = null, channel: Channel | null = null, saw: number | null = null): Promise<string[]> {
+    const message = this.db.transaction(() => this.accept(conversationId, text, clientId, channel, saw)).immediate()
     if (!message.handled_at) await this.locks.run(conversationId, () => this.answerUpTo(conversationId, message.id))
     return this.replyTo(message.id)
   }
 
-  private accept(conversationId: string, text: string, clientId: string | null): CustomerMessage {
+  private accept(conversationId: string, text: string, clientId: string | null, channel: Channel | null, saw: number | null): CustomerMessage {
     const row = this.conversation(conversationId)
     const known = (
       clientId
@@ -235,8 +240,8 @@ export class Service {
     if (known) return known
     const now = this.now().toISOString()
     const { lastInsertRowid } = this.db
-      .prepare(`INSERT INTO messages (conversation_id, author, text, at, client_id) VALUES (?, 'customer', ?, ?, ?)`)
-      .run(row.id, text, now, clientId)
+      .prepare(`INSERT INTO messages (conversation_id, author, text, at, client_id, channel, saw) VALUES (?, 'customer', ?, ?, ?, ?, ?)`)
+      .run(row.id, text, now, clientId, channel, saw)
     this.db
       .prepare('UPDATE conversations SET last_customer_at = ?, first_reply_at = COALESCE(first_reply_at, ?) WHERE id = ?')
       .run(now, now, row.id)
@@ -288,7 +293,7 @@ export class Service {
       }
       if (this.mustStaySilent(row.id, message.id)) return this.handled(message)
       this.setStatus(this.conversation(row.id), 'needs_human', 'The agent hit an error while answering')
-      this.handled(message, this.speak(row.id, 'agent', [{ key: 'handoff' }], row.language, ndr))
+      this.handled(message, this.speak(row.id, 'agent', [{ key: 'handoff' }], row.language, ndr, message.channel))
     }
   }
 
@@ -309,6 +314,7 @@ export class Service {
       language: row.language,
       now: this.now(),
       reader: row.simulated ? RULES_ONLY : this.options.reader,
+      onCall: message.channel === 'voice',
       record: (call) =>
         this.db
           .prepare(
@@ -322,9 +328,9 @@ export class Service {
     const before = this.db
       .prepare(`SELECT text FROM messages WHERE conversation_id = ? AND author = 'customer' AND id < ? ORDER BY id DESC LIMIT 1`)
       .get(row.id, message.id) as { text: string } | undefined
-    const language = allowedLanguage(brand, heard.lang)
+    const language = allowedLanguage(brand, message.channel === 'voice' ? spokenLanguage(text, row.language, heard.lang) : heard.lang)
     const decision = await decide(state, heard, {
-      sawQuestion: !row.last_agent_at || message.at >= row.last_agent_at,
+      sawQuestion: message.saw === null ? !row.last_agent_at || message.at >= row.last_agent_at : message.saw >= this.lastAgentMessage(row.id),
       repeated: before !== undefined && normalize(before.text) === normalize(message.text),
       now: this.now(),
       ndr,
@@ -332,12 +338,13 @@ export class Service {
       isServiceable: (pincode) => this.isServiceable(row.account_id, pincode),
     })
     this.event(row.account_id, row.awb, row.id, 'understood', 'agent', { intents: [...heard.intents], date: heard.date, slot: heard.slot, by: heard.source, message: message.id })
+    if (message.channel === 'voice') for (const { payload } of decision.writes) if (payload.note) payload.note = 'Confirmed by customer on a call'
     await this.carryOut(row, ndr, decision, 'agent')
     if (row.status === 'needs_human' && decision.status === 'active') Object.assign(decision, { status: 'needs_human', reason: row.status_reason })
     this.db.transaction(() => {
       const silent = !optsOut && this.mustStaySilent(row.id, message.id)
       this.saveDecision(row, decision, language)
-      this.handled(message, silent ? null : this.speak(row.id, 'agent', decision.say, language, ndr))
+      this.handled(message, silent ? null : this.speak(row.id, 'agent', decision.say, language, ndr, message.channel))
     })()
   }
 
@@ -657,8 +664,8 @@ export class Service {
     if (row.status === 'opted_out') throw new NotAllowed('This customer opted out. They must not be messaged.')
     if (row.handled_by !== user) throw new NotAllowed('Take over the conversation first.')
     if (promisesMoney(text)) throw new NotAllowed('Not sent. Brands do not allow offers of refunds, discounts or free delivery.')
-    const gloss = this.deskReplies(row).find((reply) => reply.text === text)?.gloss ?? null
-    this.addMessage(id, `human:${user}`, text, gloss)
+    const ready = this.deskReplies(row).find((reply) => reply.text === text)
+    this.addMessage(id, `human:${user}`, text, { gloss: ready?.gloss, spoken: ready?.spoken })
     this.event(row.account_id, row.awb, id, 'human_message', user, {})
   }
 
@@ -666,7 +673,7 @@ export class Service {
     const ndr = this.ndr(row)
     return DESK_REPLIES.map(({ key, label }) => {
       const says: Say[] = [{ key, vars: key === 'ask_day_slot' ? { days: this.dayList() } : undefined }]
-      return { label, text: this.compose(says, row.language, ndr), gloss: this.compose(says, 'en', ndr) }
+      return { label, text: this.compose(says, row.language, ndr), gloss: this.compose(says, 'en', ndr), spoken: spoken(says, row.language, ndr) }
     })
   }
 
@@ -772,21 +779,26 @@ export class Service {
     return (this.db.prepare(`SELECT text FROM messages WHERE conversation_id = ? AND author = 'agent' ORDER BY id`).all(id) as { text: string }[]).map((m) => m.text)
   }
 
-  private speak(id: string, author: string, says: Say[], lang: Lang, ndr: NdrEvent): number | null {
-    const text = this.compose(says, lang, ndr)
-    return text ? this.addMessage(id, author, text, lang === 'en' ? null : this.compose(says, 'en', ndr)) : null
+  private lastAgentMessage(id: string): number {
+    return (this.db.prepare(`SELECT MAX(id) AS id FROM messages WHERE conversation_id = ? AND author != 'customer'`).get(id) as { id: number | null }).id ?? 0
   }
 
-  private addMessage(id: string, author: string, text: string, gloss: string | null = null): number {
+  private speak(id: string, author: string, says: Say[], lang: Lang, ndr: NdrEvent, channel: Channel | null = null): number | null {
+    const text = this.compose(says, lang, ndr)
+    if (!text) return null
+    return this.addMessage(id, author, text, { gloss: lang === 'en' ? null : this.compose(says, 'en', ndr), spoken: spoken(says, lang, ndr), channel })
+  }
+
+  private addMessage(id: string, author: string, text: string, more: { gloss?: string | null; spoken?: string; channel?: Channel | null } = {}): number {
     const at = this.now().toISOString()
     const { lastInsertRowid } = this.db
-      .prepare('INSERT INTO messages (conversation_id, author, text, at, gloss) VALUES (?, ?, ?, ?, ?)')
-      .run(id, author, text, at, gloss)
+      .prepare('INSERT INTO messages (conversation_id, author, text, at, gloss, spoken, channel) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run(id, author, text, at, more.gloss ?? null, more.spoken ?? null, more.channel ?? null)
     if (author !== 'customer') this.db.prepare('UPDATE conversations SET last_agent_at = ? WHERE id = ?').run(at, id)
     return Number(lastInsertRowid)
   }
 
-  private event(accountId: string, awb: string, conversationId: string | null, type: string, actor: string, detail: object, at?: string) {
+  event(accountId: string, awb: string, conversationId: string | null, type: string, actor: string, detail: object, at?: string) {
     this.db
       .prepare('INSERT INTO events (account_id, awb, conversation_id, at, type, actor, detail) VALUES (?, ?, ?, ?, ?, ?, ?)')
       .run(accountId, awb, conversationId, at ?? this.now().toISOString(), type, actor, JSON.stringify(detail))
@@ -820,6 +832,8 @@ export class Service {
       .join('\n')
   }
 }
+
+const spoken = (says: Say[], lang: Lang, ndr: NdrEvent) => JSON.stringify({ lang: voiceLang(lang), lines: spokenLines(says, ndr) })
 
 const writeLock = (row: { account_id: string; awb: string }) => `write:${row.account_id}:${row.awb}`
 

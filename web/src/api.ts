@@ -42,15 +42,17 @@ export function usePolled<T>(path: string | null, everyMs: number) {
   const latest = useRef(path)
   latest.current = path
 
-  const refresh = useCallback(async () => {
-    if (!path) return
+  const refresh = useCallback(async (): Promise<T | null> => {
+    if (!path) return null
     try {
       const next = await api<T>(path)
-      if (latest.current !== path) return
+      if (latest.current !== path) return null
       setLoaded({ path, data: next })
       setError(null)
+      return next
     } catch (problem) {
       if (latest.current === path) setError(problem as ApiError)
+      return null
     }
   }, [path])
 

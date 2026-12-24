@@ -150,6 +150,9 @@ function migrate(db: Db) {
   db.exec(`CREATE INDEX IF NOT EXISTS unhandled_messages ON messages(conversation_id, id) WHERE author = 'customer' AND handled_at IS NULL`)
   addColumn(db, 'accounts', 'blocked_until', 'INTEGER')
   addColumn(db, 'writes', 'check_at')
+  addColumn(db, 'messages', 'channel')
+  addColumn(db, 'messages', 'spoken')
+  addColumn(db, 'messages', 'saw', 'INTEGER')
 }
 
 function addColumn(db: Db, table: string, name: string, type = 'TEXT'): boolean {

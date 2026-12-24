@@ -1,6 +1,6 @@
 # Dellivery NDR Rescue
 
-When a cash-on-delivery parcel is not delivered, this agent messages the customer in their language, finds out what went wrong, books a new slot or fixes the address, and saves the result in the TMS. The operations desk watches every chat and can step in.
+When a cash-on-delivery parcel is not delivered, this agent writes to the customer in their language, or talks to them on a call. It finds out what went wrong, books a new slot or fixes the address, and saves the result in the TMS. The operations desk watches every chat and can step in.
 
 **Live:** https://ndr-rescue.fly.dev
 **Discovery note:** [docs/discovery.md](docs/discovery.md) · **Design:** [ARCHITECTURE.md](ARCHITECTURE.md)
@@ -8,15 +8,16 @@ When a cash-on-delivery parcel is not delivered, this agent messages the custome
 ## Try it in two minutes
 
 1. Open the live link, pick a problem and a language, and open the chat. You are now the customer. Tap the buttons, or type in English, Hindi, Hinglish or Tamil. On a wide screen, **Behind the scenes** shows what the agent does with each message.
-2. Open `/console` and sign in with a test login:
+2. Press **Get a call** instead, and the agent rings you in the browser. Allow the microphone and just talk. You can interrupt it, switch language or say "stop calling me". Without a microphone, tap the buttons and it still speaks.
+3. Open `/console` and sign in with a test login:
 
 | User | Password |
 |---|---|
 | `ritu` | `rescue-demo` |
 | `ops` | `rescue-demo` |
 
-3. In your chat, press **Talk to a person**. In the console, press **Take next case**. You see why the agent stopped, what is already saved, and what to do next. Reply, book a slot or finish the case.
-4. Open **Results** to see the numbers against the pilot targets.
+4. In your chat, press **Talk to a person**. In the console, press **Take next case**. You see why the agent stopped, what is already saved, and what to do next. Reply, book a slot or finish the case.
+5. Open **Results** to see the numbers against the pilot targets.
 
 Most chats in the console are labelled **simulated**. They are played from the 300 sample conversations so that the console has something to show. Results can be filtered to leave them out.
 
@@ -36,6 +37,7 @@ Open http://localhost:8080. It works without any key: the agent then reads messa
 | Setting | Meaning |
 |---|---|
 | `GEMINI_API_KEY` | Free key from Google AI Studio. Turns on the AI reader |
+| `SPEECH_MODEL` | Turns speech into text on calls, with the same Gemini key. Leave it empty to switch calls off |
 | `ANTHROPIC_API_KEY` | Optional backup model |
 | `EVAL_HOOKS` | `on` opens the two evaluation endpoints |
 | `POLL_TMS` | `on` reads new failures from the TMS |
@@ -78,10 +80,10 @@ Each call answers after the agent has finished, including the save to the TMS. T
 | G1 | Evaluation on the 300 samples, cost per rescued shipment | Done |
 | G2 | Settings per brand | Done |
 | Bonus | Pincode serviceability check, replies in Hindi and Tamil script | Done |
-| Extra | Tap to answer: reply buttons, day and slot picker, address form, read aloud (if the phone has a voice for the language) | Done |
-| Bonus | Voice call | Not built |
+| Extra | Tap to answer: reply buttons, day and slot picker, address form, a button to hear any agent message | Done |
+| Bonus | Voice call in English, Hindi and Tamil with Indian voices: interrupting, silence, noise, opt-out, saved to the TMS like a chat | Done, in the browser. No phone network |
 
-Not real: WhatsApp (a web chat stands in for it), the payment link (a message only, no payment is taken), and the simulated customers.
+Not real: WhatsApp (a web chat stands in for it), the phone line (the call runs in the browser), the payment link (a message only, no payment is taken), and the simulated customers.
 
 ## How well does it work?
 
@@ -107,7 +109,7 @@ The last two rows ran on Gemini 3.1 Flash-Lite, the second model in the chain, b
 ## Tests
 
 ```bash
-npm test            # 169 tests against a fake TMS that fails, times out and loses answers
+npm test            # 228 tests against a fake TMS that fails, times out and loses answers
 npm run typecheck
 npm run eval        # 300 sample conversations, rules only, 15% injected TMS faults
 npm run eval -- eval/hard_conversations.jsonl
@@ -135,4 +137,9 @@ npm run eval -- --model=gemini-3.5-flash-lite   # same, with the AI reader (need
 | A message was lost if the server stopped before answering it, a yes could book a slot that was already over, and a change of mind was dropped while the TMS was down | Tests written to break it, and killing the server in the middle of a save | See "Never booking twice" and "Messages that arrive at a bad moment" in ARCHITECTURE.md |
 | With two servers on a new database, one crashed at the first start because SQLite was still switching its mode | Running two real servers side by side | It waits and tries again |
 | A customer who wrote "I have shifted to Koramangala, come Friday" was offered Friday at the old address. The model had read "address" correctly, but the code only looked at the day | Checking on the live site that place names are hidden | The agent keeps the day and asks for the new address first. If none comes, the desk gets the chat |
+| "Stop calling me" on a call was not read as an opt-out, because the rules only knew "stop messaging" | Test calls with synthetic voices | Asking for no more calls opts out in all four languages. "Do not call, message me" does not |
+| A caller who said "yes" before the question was read out could have booked a slot they never heard | Reading the call code again | A spoken yes counts only if the last question had been played to the caller |
+| In a noisy room the call never noticed that the caller had stopped talking: 0 of 26 test recordings | Test speech mixed with fan and street noise | It compares speech with the noise level of the last 3 seconds. Now 26 of 26 |
+| The voice model did not stick to the script while recording. In one Hindi batch it added "I hope you will place more good orders with us". It also read ₹199 as ₹179 and hummed between lines | Transcribing every finished clip and comparing it with its line | A clip keeps only the sound of its own words. It is dropped if they differ from the script, or if any amount, day or time is wrong. All 582 clips now match |
+| The desk screen went blank when it opened a chat that had a call | Opening one in the console | Calls are stored in the same form as messages |
 | The model was asked about every message and used up the free quota | Message set 1 | The model is skipped when the rules explain every word |

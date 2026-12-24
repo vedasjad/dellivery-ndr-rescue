@@ -24,6 +24,10 @@ const PATHS = {
   next: 'M6 5l9 7-9 7zM19 5v14',
   sidebar: 'M4 5h16v14H4zM9 5v14',
   exit: 'M14 4h5v16h-5M10 8l-4 4 4 4M6 12h9',
+  call: 'M7 3.500l2.500.5 1.200 4-2 1.700a12 12 0 005.600 5.600l1.700-2 4 1.200.5 2.500c.1 1.100-.8 2-1.900 2C11.300 19 5 12.700 5 5.400c0-1.100.9-2 2-1.900z',
+  waves: 'M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4',
+  mic: 'M12 15a3 3 0 003-3V6a3 3 0 10-6 0v6a3 3 0 003 3zM6 11v1a6 6 0 0012 0v-1M12 18v3',
+  micOff: 'M12 15a3 3 0 003-3V6a3 3 0 10-6 0v6a3 3 0 003 3zM6 11v1a6 6 0 0012 0v-1M12 18v3M4 3l16 18',
   keys: 'M3 7h18v11H3zM7 11h.01M11 11h.01M15 11h.01M8 15h8',
 } as const
 export type IconName = keyof typeof PATHS

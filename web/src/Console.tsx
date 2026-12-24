@@ -74,7 +74,7 @@ export function Console() {
   const me = usePolled<Me>('/api/console/me', reading ? 3000 : 15_000)
   const firstSync = me.data !== null && me.data.polling && !me.data.lastSyncAt
   useEffect(() => setReading(firstSync), [firstSync])
-  if (me.error?.status === 401) return <Login onDone={me.refresh} />
+  if (me.error?.status === 401) return <Login onDone={async () => void (await me.refresh())} />
   if (!me.data) return me.error && me.error.status !== 0 ? <main className="empty">{me.error.message}</main> : <ConsoleBones />
   return (
     <Toasts>

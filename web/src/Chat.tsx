@@ -1,8 +1,10 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { api, useOffline, usePolled } from './api'
+import { CallPanel, Incoming } from './CallPanel'
 import { type AddressForm, composeAddress } from './compose'
 import { calendarDay, rupees, time } from './labels'
 import { Bones, Icon, Sheet, Timeline, type TimelineItem } from './ui'
+import { type CallInfo, useCall } from './useCall'
 
 interface Option {
   label: string
@@ -18,9 +20,10 @@ interface ChatData {
   delivery: { state: 'failed' | 'booked' | 'returning' | 'paid'; when: string | null }
   options: { buttons: Option[]; days: { label: string; slots: Option[] }[]; addressForm: boolean } | null
   steps: TimelineItem[] | null
+  call: CallInfo | null
   optedOut: boolean
   withPerson: boolean
-  messages: { id: number; author: 'agent' | 'customer' | 'person'; text: string; at: string }[]
+  messages: { id: number; author: 'agent' | 'customer' | 'person'; text: string; at: string; say: string[]; channel: 'voice' | null }[]
 }
 
 const LINK = /(https:\/\/\S+)/
@@ -38,11 +41,23 @@ export function Chat({ token }: { token: string }) {
   const count = data?.messages.length ?? 0
   const offline = useOffline()
   const speaks = useVoice(data ? VOICE[data.language] : null)
+  const call = useCall(token, data, refresh)
+  const canCall = Boolean(data?.call)
+
+  useEffect(() => {
+    if (!canCall || !new URLSearchParams(location.search).has('call')) return
+    history.replaceState(null, '', location.pathname)
+    call.ring()
+  }, [canCall])
 
   useEffect(() => {
     log.current?.scrollTo({ top: log.current.scrollHeight })
-  }, [count, sending, speaks, data?.options?.buttons.length, data?.options?.days.length])
+  }, [count, sending, speaks, call.state, data?.options?.buttons.length, data?.options?.days.length])
 
+  const startCall = async () => {
+    setProblem('')
+    if (!(await call.start())) setProblem(data?.ui.offline ?? '')
+  }
   const send = async (text: string) => {
     if (!text || sending) return
     setSheet(null)
@@ -84,11 +99,18 @@ export function Chat({ token }: { token: string }) {
             <strong>{data.brand}</strong>
             <small>{sending ? ui.typing : data.withPerson ? ui.person : ui.automated}</small>
           </div>
-          {data.steps && (
-            <button className="peek" onClick={() => setSheet('steps')}>
-              Behind the scenes
-            </button>
-          )}
+          <span className="tools">
+            {data.steps && (
+              <button className="peek" onClick={() => setSheet('steps')} aria-label="Behind the scenes">
+                <Icon name="list" size={17} /> <span>Behind the scenes</span>
+              </button>
+            )}
+            {canCall && !call.state && (
+              <button className="dial" onClick={startCall}>
+                <Icon name="call" size={17} /> {ui.call}
+              </button>
+            )}
+          </span>
         </header>
         <div className={`order ${delivery.state}`}>
           <Icon name="box" size={22} />
@@ -114,8 +136,9 @@ export function Chat({ token }: { token: string }) {
               text={message.text}
               at={message.at}
               heading={index === 0 || calendarDay(messages[index - 1]!.at) !== calendarDay(message.at) ? calendarDay(message.at, LOCALE[data.language]) : undefined}
-              onListen={speaks && message.author !== 'customer' ? () => speak(message.text, VOICE[data.language]) : undefined}
+              onListen={message.author === 'customer' || call.state ? undefined : message.say.length > 0 ? () => playClips(message.say) : speaks ? () => speak(message.text, VOICE[data.language]) : undefined}
               listenLabel={ui.listen}
+              spokenLabel={message.channel === 'voice' && message.author === 'customer' ? ui.byVoice : undefined}
             />
           ))}
           {sending && !saved && <Bubble mine text={sending} />}
@@ -147,6 +170,10 @@ export function Chat({ token }: { token: string }) {
             </li>
           )}
         </ol>
+        {call.state && call.state !== 'ringing' && (
+          <CallPanel ui={ui} state={call.state} info={data.call} seconds={call.seconds} muted={call.muted} hasMic={call.hasMic} trouble={call.trouble} level={call.level} onMute={call.toggleMute} onEnd={call.end} />
+        )}
+        {call.state === 'ringing' && <Incoming ui={ui} brand={data.brand} onAccept={startCall} onDecline={call.end} />}
         <form onSubmit={submit}>
           <input value={draft} onChange={(event) => setDraft(event.target.value)} placeholder={ui.placeholder} aria-label={ui.placeholder} maxLength={1000} autoComplete="off" />
           <button className="send" aria-label={ui.send} disabled={!draft.trim() || sending !== null}>
@@ -279,7 +306,17 @@ function AddressSheet({ ui, onClose, onSend }: { ui: Record<string, string>; onC
   )
 }
 
-function Bubble({ mine, text, at, heading, onListen, listenLabel }: { mine: boolean; text: string; at?: string; heading?: string; onListen?: () => void; listenLabel?: string }) {
+interface BubbleProps {
+  mine: boolean
+  text: string
+  at?: string
+  heading?: string
+  onListen?: () => void
+  listenLabel?: string
+  spokenLabel?: string
+}
+
+function Bubble({ mine, text, at, heading, onListen, listenLabel, spokenLabel }: BubbleProps) {
   return (
     <>
       {heading && <li className="day">{heading}</li>}
@@ -299,6 +336,11 @@ function Bubble({ mine, text, at, heading, onListen, listenLabel }: { mine: bool
               <Icon name="sound" size={16} />
             </button>
           )}
+          {spokenLabel && (
+            <span title={spokenLabel} aria-label={spokenLabel} role="img">
+              <Icon name="mic" size={13} />
+            </span>
+          )}
           <time>{at ? time(at) : '…'}</time>
         </span>
       </li>
@@ -316,6 +358,14 @@ function useVoice(language: string | null) {
     return () => speechSynthesis.removeEventListener('voiceschanged', check)
   }, [language])
   return available
+}
+
+const player = new Audio()
+function playClips(urls: string[]) {
+  const [first, ...rest] = urls
+  player.onended = rest.length > 0 ? () => playClips(rest) : null
+  player.src = first!
+  void player.play().catch(() => {})
 }
 
 function speak(text: string, language: string) {

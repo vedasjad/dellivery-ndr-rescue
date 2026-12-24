@@ -176,7 +176,7 @@ export function consoleRoutes(app: FastifyInstance, { service, db, clock, users,
         replies: service.deskReplies(row),
         finishReasons: FINISH_REASONS,
         waiting_since: (db.prepare(`SELECT CASE WHEN c.status = 'needs_human' THEN ${WAITING_SINCE} END AS at FROM conversations c WHERE c.id = ?`).get(row.id) as { at: string | null }).at,
-        messages: db.prepare('SELECT id, author, text, gloss, at FROM messages WHERE conversation_id = ? ORDER BY id').all(row.id),
+        messages: db.prepare('SELECT id, author, text, gloss, at, channel FROM messages WHERE conversation_id = ? ORDER BY id').all(row.id),
         events: events.map((event) => ({ ...event, detail: JSON.parse(event.detail) })),
         writes: writes.map(({ idempotency_key, action, status, attempts, error, actor, created_at, settled_at }) => ({
           idempotency_key, action, status, attempts, error, actor, created_at, settled_at,

@@ -6,6 +6,9 @@ import { formatDate, formatSlot } from '../agent/replies'
 import type { Db } from '../db'
 import { type ConversationRow, NotAllowed, NotFound, type Service } from '../service'
 import type { NdrEvent } from '../types'
+import type { Listener } from '../voice/listener'
+import { clipsOf } from '../voice/script'
+import { callInfo, callRoutes } from './call'
 
 const StartBody = z.object({
   reason: z.enum(['CUSTOMER_NOT_REACHABLE', 'ADDRESS_ISSUE', 'COD_NOT_READY', 'CUSTOMER_REFUSED', 'FUTURE_DELIVERY_REQUESTED']),
@@ -27,7 +30,15 @@ export function perMinute(limit: number) {
   }
 }
 
-export function chatRoutes(app: FastifyInstance, service: Service, db: Db, liveAccountId: string | null) {
+export interface ChatApiOptions {
+  service: Service
+  db: Db
+  liveAccountId: string | null
+  listener: Listener | null
+  inrPerUsd: number
+}
+
+export function chatRoutes(app: FastifyInstance, { service, db, liveAccountId, listener, inrPerUsd }: ChatApiOptions) {
   const limitTrials = perMinute(TRIALS_PER_MINUTE)
   const limitMessages = perMinute(MESSAGES_PER_MINUTE)
 
@@ -58,12 +69,15 @@ export function chatRoutes(app: FastifyInstance, service: Service, db: Db, liveA
   app.get<{ Params: { token: string } }>('/api/chat/:token', (request) => {
     const row = byToken(request.params.token)
     const ndr = service.ndr(row)
-    const messages = db.prepare('SELECT id, author, text, at FROM messages WHERE conversation_id = ? ORDER BY id').all(row.id) as {
+    const messages = db.prepare('SELECT id, author, text, at, spoken, channel FROM messages WHERE conversation_id = ? ORDER BY id').all(row.id) as {
       id: number
+      spoken: string | null
+      channel: string | null
       author: string
       text: string
       at: string
     }[]
+    const options = withoutMeaning(service.chatOptions(row))
     return {
       brand: row.brand,
       item: ndr.items[0]?.name ?? '',
@@ -72,13 +86,16 @@ export function chatRoutes(app: FastifyInstance, service: Service, db: Db, liveA
       amount: ndr.cod_amount,
       ui: CHAT_UI[row.language],
       delivery: deliveryState(row),
-      options: withoutMeaning(service.chatOptions(row)),
+      options,
+      call: options && callInfo(row, listener),
       steps: row.source === 'manual' ? stepsOf(db, row) : null,
       optedOut: row.status === 'opted_out',
       withPerson: row.handled_by !== 'agent',
-      messages: messages.map((m) => ({ ...m, author: m.author === 'customer' ? 'customer' : m.author === 'agent' ? 'agent' : 'person' })),
+      messages: messages.map(({ spoken, ...m }) => ({ ...m, say: spoken ? sayOf(spoken) : [], author: m.author === 'customer' ? 'customer' : m.author === 'agent' ? 'agent' : 'person' })),
     }
   })
+
+  callRoutes(app, { service, db, listener, byToken, inrPerUsd })
 
   app.post<{ Params: { token: string } }>('/api/chat/:token/messages', async (request) => {
     const row = byToken(request.params.token)
@@ -87,6 +104,11 @@ export function chatRoutes(app: FastifyInstance, service: Service, db: Db, liveA
     await service.receive(row.id, text, id)
     return { ok: true }
   })
+}
+
+function sayOf(spoken: string): string[] {
+  const { lang, lines } = JSON.parse(spoken)
+  return clipsOf(lines, lang)
 }
 
 function withoutMeaning(options: ChatOptions | null) {

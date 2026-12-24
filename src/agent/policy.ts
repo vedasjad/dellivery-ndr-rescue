@@ -231,6 +231,12 @@ export async function decide(previous: AgentState, heard: Understanding, context
       }
       return advance()
     }
+    const onlySlot = state.awaiting === 'slot' && state.draft.date ? openSlots(state.draft.date, now) : []
+    if (onlySlot.length === 1) {
+      state.misses = 0
+      state.draft.slot = onlySlot[0]
+      return advance()
+    }
     if (is('wants_delivery')) return advance()
   }
 

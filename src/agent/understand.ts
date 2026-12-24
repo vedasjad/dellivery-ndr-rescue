@@ -2,7 +2,7 @@ import type { Lang, NdrEvent } from '../types'
 import { correctLine1, namesAUnit, parseMessage } from './address'
 import { istDate } from './dates'
 import { detectLanguage, normalize } from './language'
-import type { LlmCallRecord, LlmReader } from './llm'
+import { type LlmCallRecord, type LlmReader, ON_A_CALL } from './llm'
 import { hidePlaces } from './places'
 import { type AgentState, isAwaitingAddress } from './policy'
 import { asksToStopMessages, explainsEveryWord, onlyStopsTheRider, readWithRules } from './rules'
@@ -25,6 +25,7 @@ export interface UnderstandContext {
   language: Lang
   now: Date
   reader: LlmReader
+  onCall?: boolean
   record: (call: LlmCallRecord) => void
 }
 
@@ -55,7 +56,7 @@ export async function understand(raw: string, context: UnderstandContext): Promi
   }
 
   const masked = hidePlaces(parsed.masked, [ndr.address.line1, ndr.address.landmark, state.draft.address?.line1, state.draft.address?.landmark])
-  const reading = await context.reader.read(masked, ASKED[state.awaiting], now, context.record)
+  const reading = await context.reader.read(masked, ASKED[state.awaiting], now, context.record, context.onCall ? ON_A_CALL : undefined)
   if (!reading) return withAddress(rules, 'rules')
   const namedOnlyASlot = rules.slot !== null && rules.date === null
   if (namedOnlyASlot && reading.date === istDate(now)) reading.date = null

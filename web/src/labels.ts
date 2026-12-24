@@ -88,6 +88,9 @@ export function ago(iso: string) {
   return `${Math.floor(minutes / 1440)} d`
 }
 
+const CALL_ENDED: Record<string, string> = { customer: 'The customer hung up', left: 'The customer closed the page', silent: 'Nobody was speaking', finished: 'Everything was said' }
+export const duration = (seconds: number) => (seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${seconds % 60} s`)
+
 interface TimelineEvent {
   type: string
   actor: string
@@ -127,6 +130,10 @@ export function describe({ type, actor, detail }: TimelineEvent): { title: strin
       return { title: `TMS is down. The ${what} will be retried`, tone: 'wait' }
     case 'write_rejected':
       return { title: `TMS refused the ${what}`, note: detail.reason, tone: 'bad' }
+    case 'call_started':
+      return { title: actor === 'agent' ? 'Customer answered a call from the agent' : 'Customer called the agent' }
+    case 'call_ended':
+      return { title: `Call ended after ${duration(detail.seconds)}`, note: CALL_ENDED[detail.why] }
     case 'reminder_sent':
       return { title: 'Reminder sent' }
     case 'status_changed':

@@ -7,6 +7,7 @@ import { Service, type Source } from '../src/service'
 import { FakeTms } from '../src/tms/fake'
 import { RateLimiter } from '../src/tms/limiter'
 import type { NdrEvent } from '../src/types'
+import { type Heard, type Listener, ListenerBusy } from '../src/voice/listener'
 
 process.env.LOG_LEVEL = 'silent'
 
@@ -42,7 +43,7 @@ export interface World {
   begin: (source?: Source, awb?: string) => Promise<{ id: string; messages: string[] }>
 }
 
-export async function makeWorld(options: { ndrs?: NdrEvent[]; provider?: LlmProvider; maxAttempts?: number; random?: () => number } = {}): Promise<World> {
+export async function makeWorld(options: { ndrs?: NdrEvent[]; provider?: LlmProvider; maxAttempts?: number; random?: () => number; listener?: Listener } = {}): Promise<World> {
   const clock = new FixedClock(WEDNESDAY_1030)
   const tms = new FakeTms(clock, options.random)
   const tmsBaseUrl = await tms.start()
@@ -59,7 +60,7 @@ export async function makeWorld(options: { ndrs?: NdrEvent[]; provider?: LlmProv
     inrPerUsd: 90,
   })
   const accountId = service.account(key, 'live')
-  const app = buildApp({ service, db, clock, evalHooks: true, liveAccountId: accountId, users: new Map([['ritu', 'secret']]) })
+  const app = buildApp({ service, db, clock, evalHooks: true, liveAccountId: accountId, users: new Map([['ritu', 'secret']]), listener: options.listener })
   return {
     clock,
     tms,
@@ -79,6 +80,19 @@ export async function makeWorld(options: { ndrs?: NdrEvent[]; provider?: LlmProv
       return replies
     },
     begin: (source = 'manual', awb = AWB) => service.start(accountId, awb, source),
+  }
+}
+
+export class FakeListener implements Listener {
+  readonly model = 'gemini-transcribe-1'
+  heard = 0
+  constructor(readonly words: (string | Error)[]) {}
+  async hear(): Promise<Heard> {
+    this.heard += 1
+    const next = this.words.shift()
+    if (next === undefined) throw new ListenerBusy('quota')
+    if (next instanceof Error) throw next
+    return { text: next, inputTokens: 40, outputTokens: 5 }
   }
 }
 

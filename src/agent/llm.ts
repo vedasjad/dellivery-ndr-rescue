@@ -165,6 +165,7 @@ const USD_PER_MILLION: Record<string, [number, number]> = {
   'gemini-3.1-flash-lite': [0.25, 1.5],
   'gemini-3.6-flash': [1.5, 7.5],
   'gemini-3.8-flash': [1.5, 7.5],
+  'gemini-transcribe-1': [1.25, 7.5],
   'claude-haiku-5-5': [0.1, 0.5],
   'claude-sonnet-5-6': [2, 10],
 }
@@ -184,6 +185,8 @@ export interface LlmCallRecord {
   error: string | null
 }
 
+export const ON_A_CALL = { askNextAfterMs: 1_200, totalMs: 3_500 }
+
 export class LlmReader {
   private restUntil = new Map<string, number>()
   constructor(
@@ -195,13 +198,13 @@ export class LlmReader {
     return this.providers.length > 0
   }
 
-  async read(masked: string, asked: string, now: Date, record: (call: LlmCallRecord) => void): Promise<RuleReading | null> {
+  async read(masked: string, asked: string, now: Date, record: (call: LlmCallRecord) => void, limits = this.limits): Promise<RuleReading | null> {
     const prompt = JSON.stringify({ assistant_asked: asked, customer_message: masked })
     const ready = this.providers.filter((provider) => (this.restUntil.get(provider.model) ?? 0) <= Date.now())
     return new Promise((resolve) => {
       let running = 0
       let hedge: NodeJS.Timeout | undefined
-      const giveUp = setTimeout(() => finish(null), this.limits.totalMs)
+      const giveUp = setTimeout(() => finish(null), limits.totalMs)
       const finish = (reading: RuleReading | null) => {
         clearTimeout(hedge)
         clearTimeout(giveUp)
@@ -213,7 +216,7 @@ export class LlmReader {
         const provider = ready.shift()
         if (!provider) return running === 0 ? finish(null) : undefined
         running += 1
-        hedge = setTimeout(askNext, this.limits.askNextAfterMs)
+        hedge = setTimeout(askNext, limits.askNextAfterMs)
         void this.ask(provider, prompt, record).then((reading) => {
           running -= 1
           if (reading) finish(toRuleReading(reading, now))

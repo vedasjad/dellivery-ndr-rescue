@@ -50,7 +50,7 @@ The courier marks a failed attempt with a reason code in the TMS. The desk works
 
 **In:** one chat flow per failure reason in English, Hindi, Hinglish and Tamil; new slot, address, prepaid switch, early return, opt-out; one reminder, then the desk; write-back with a timeline; ops console with takeover and metrics; settings per brand.
 
-**Out, and why:** real WhatsApp (Meta approval takes longer than 5 days; the web chat uses the same message flow), voice calls (cost and consent questions; first see how many people ignore chat), refunds and discounts (the brands do not allow them).
+**Out, and why:** real WhatsApp (Meta approval takes longer than 5 days; the web chat uses the same message flow), calls on the real phone network (cost, consent and calling hours; the demo has a call in the browser, and the pilot first shows how many people ignore chat), refunds and discounts (the brands do not allow them).
 
 ## Risks
 

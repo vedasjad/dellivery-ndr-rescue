@@ -9,6 +9,7 @@ import { log } from './log'
 import { Poller } from './poller'
 import { Service } from './service'
 import { SimulatedCustomers } from './simulator'
+import { GeminiListener } from './voice/listener'
 
 const providers: LlmProvider[] = config.LLM_PROVIDERS.split(',').flatMap((name): LlmProvider[] => {
   if (name.trim() === 'gemini' && config.GEMINI_API_KEY) return geminiModels.map((model) => new GeminiProvider(config.GEMINI_API_KEY!, model))
@@ -50,6 +51,8 @@ const app = buildApp({
   users,
   cookieSecret: config.COOKIE_SECRET,
   status: () => ({ polling: poller !== null, lastSyncAt: poller?.lastSyncAt ?? null, firstRead: poller?.firstRead ?? null, syncFailing: poller?.failing ?? false, quietUntil: service.isQuiet() ? config.QUIET_UNTIL_HOUR : null, simulated: config.SIMULATE_CUSTOMERS, models: providers.map((p) => p.model) }),
+  listener: config.GEMINI_API_KEY && config.SPEECH_MODEL ? new GeminiListener(config.GEMINI_API_KEY, config.SPEECH_MODEL) : null,
+  inrPerUsd: config.INR_PER_USD,
   onWebhook: () => void run('webhook_sync', async () => void (await poller?.sync())),
 })
 
